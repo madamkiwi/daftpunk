@@ -565,6 +565,99 @@ type JobResult struct {
 	Queued []string `json:"queued"`
 }
 
+// Overview defines model for Overview.
+type Overview struct {
+	Capacity struct {
+		HarnessInUse      int  `json:"harnessInUse"`
+		HarnessMax        int  `json:"harnessMax"`
+		ReviewConcurrency int  `json:"reviewConcurrency"`
+		ReviewsPaused     bool `json:"reviewsPaused"`
+		ReviewsRunning    int  `json:"reviewsRunning"`
+	} `json:"capacity"`
+	InFlight struct {
+		Phases  []OverviewItem   `json:"phases"`
+		Reviews []OverviewReview `json:"reviews"`
+		Runs    []OverviewRun    `json:"runs"`
+		Tickets []OverviewItem   `json:"tickets"`
+	} `json:"inFlight"`
+	NeedsAttention struct {
+		Feedback []OverviewFeedback `json:"feedback"`
+		Gates    []OverviewItem     `json:"gates"`
+		Phases   []OverviewItem     `json:"phases"`
+		Reviews  []OverviewReview   `json:"reviews"`
+		Tickets  []OverviewItem     `json:"tickets"`
+	} `json:"needsAttention"`
+	Usage   PlanUsage `json:"usage"`
+	Waiting struct {
+		Reviews []OverviewReview `json:"reviews"`
+	} `json:"waiting"`
+}
+
+// OverviewFeedback defines model for OverviewFeedback.
+type OverviewFeedback struct {
+	Author      string     `json:"author"`
+	Id          string     `json:"id"`
+	PrNumber    int        `json:"prNumber"`
+	PrTitle     string     `json:"prTitle"`
+	PrUrl       string     `json:"prUrl"`
+	RepoName    string     `json:"repoName"`
+	RepoOwner   string     `json:"repoOwner"`
+	State       string     `json:"state"`
+	SubmittedAt *time.Time `json:"submittedAt,omitempty"`
+	Url         string     `json:"url"`
+}
+
+// OverviewItem defines model for OverviewItem.
+type OverviewItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Url   string `json:"url"`
+}
+
+// OverviewReview defines model for OverviewReview.
+type OverviewReview struct {
+	CreatedAt time.Time `json:"createdAt"`
+	DryRun    bool      `json:"dryRun"`
+	Error     string    `json:"error"`
+	Id        string    `json:"id"`
+	PrNumber  int       `json:"prNumber"`
+	PrTitle   string    `json:"prTitle"`
+	PrUrl     string    `json:"prUrl"`
+	RepoName  string    `json:"repoName"`
+	RepoOwner string    `json:"repoOwner"`
+	Status    string    `json:"status"`
+}
+
+// OverviewRun defines model for OverviewRun.
+type OverviewRun struct {
+	Attached     bool       `json:"attached"`
+	Id           string     `json:"id"`
+	Kind         string     `json:"kind"`
+	LastOutputAt *time.Time `json:"lastOutputAt,omitempty"`
+	Messages     int        `json:"messages"`
+
+	// Quiet No output for two minutes. Quiet is not hung.
+	Quiet     bool       `json:"quiet"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	Status    string     `json:"status"`
+	Subject   string     `json:"subject"`
+	ToolCalls int        `json:"toolCalls"`
+}
+
+// PlanUsage defines model for PlanUsage.
+type PlanUsage struct {
+	AllowOverage *bool      `json:"allowOverage,omitempty"`
+	ObservedAt   *time.Time `json:"observedAt,omitempty"`
+
+	// Open False while new runs wait for the plan limit or overage guard.
+	Open             bool          `json:"open"`
+	Reason           string        `json:"reason"`
+	ReopensAt        *time.Time    `json:"reopensAt,omitempty"`
+	ThresholdPercent *int          `json:"thresholdPercent,omitempty"`
+	UsingOverage     *bool         `json:"usingOverage,omitempty"`
+	Windows          []UsageWindow `json:"windows"`
+}
+
 // Prompt defines model for Prompt.
 type Prompt struct {
 	Body       string     `json:"body"`
@@ -898,6 +991,13 @@ type UsageGate struct {
 	} `json:"windows,omitempty"`
 }
 
+// UsageWindow defines model for UsageWindow.
+type UsageWindow struct {
+	Name        *string    `json:"name,omitempty"`
+	ResetsAt    *time.Time `json:"resetsAt,omitempty"`
+	Utilization *float64   `json:"utilization,omitempty"`
+}
+
 // Worker defines model for Worker.
 type Worker struct {
 	CreatedAt     time.Time     `json:"createdAt"`
@@ -1035,6 +1135,9 @@ type ServerInterface interface {
 	// GetCollector The most recent pass of the session collector
 	// (GET /collector)
 	GetCollector(w http.ResponseWriter, r *http.Request)
+	// StreamEvents Live update stream (server-sent events)
+	// (GET /events)
+	StreamEvents(w http.ResponseWriter, r *http.Request)
 	// ListFeedback Reviews other people left on the operator's own pull requests
 	// (GET /feedback)
 	ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams)
@@ -1047,6 +1150,9 @@ type ServerInterface interface {
 	// RunIntake Run every switched-on intake watcher now
 	// (POST /intake/run)
 	RunIntake(w http.ResponseWriter, r *http.Request)
+	// GetOverview The global tray, the same on every page
+	// (GET /overview)
+	GetOverview(w http.ResponseWriter, r *http.Request)
 
 	// (GET /prompts)
 	ListPrompts(w http.ResponseWriter, r *http.Request)
@@ -1135,6 +1241,20 @@ func (siw *ServerInterfaceWrapper) GetCollector(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCollector(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamEvents operation middleware
+func (siw *ServerInterfaceWrapper) StreamEvents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamEvents(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1235,6 +1355,20 @@ func (siw *ServerInterfaceWrapper) RunIntake(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunIntake(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOverview operation middleware
+func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOverview(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2048,6 +2182,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/sessions/{sessionId}/links", wrapper.RemoveSessionLink)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sessions/{sessionId}/links", wrapper.AddSessionLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/collector", wrapper.GetCollector)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.StreamEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/overview", wrapper.GetOverview)
 
 	return m
 }

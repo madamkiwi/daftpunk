@@ -51,7 +51,15 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /metrics", promhttp.HandlerFor(s.registry(), promhttp.HandlerOpts{}))
 
 	if st, err := os.Stat(s.app.Cfg.WebDir); err == nil && st.IsDir() {
-		mux.Handle("/", http.FileServer(http.Dir(s.app.Cfg.WebDir)))
+		files := http.FileServer(http.Dir(s.app.Cfg.WebDir))
+		mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// The page itself is always revalidated, so a new build is picked up on the next load.
+			// Built assets have content hashes in their names and can be cached.
+			if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			files.ServeHTTP(w, r)
+		}))
 	}
 
 	return requestChecks(mux)

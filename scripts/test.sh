@@ -29,6 +29,9 @@ echo "==> vet"
 echo "==> tests"
 "$GO" test -count=1 ./...
 
+echo "==> web"
+scripts/web.sh --check
+
 echo "==> building"
 mkdir -p bin
 "$GO" build -o bin/daftpunk ./cmd/daftpunk

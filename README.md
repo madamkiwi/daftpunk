@@ -7,7 +7,7 @@ needs a human.
 
 ## Status
 
-Stages 1 to 5 of 9 are built:
+Stages 1 to 6 of 9 are built:
 
 1. **Server.** The server only listens on the loopback address. Database migrations run at
    startup, and only one server can use a given database at a time.
@@ -53,9 +53,22 @@ Stages 1 to 5 of 9 are built:
    - Counters only grow, and a session's origin never moves back, so a dispatched session is
      never relabelled as interactive.
 
+6. **Live updates and the web application.**
+   - Database triggers announce each committed change by topic (reviews, runs, sessions,
+     feedback, settings); changes that touch only timestamps are ignored. The server merges
+     them and sends topic names, never data, to browsers on one server-sent event stream.
+   - An overview endpoint feeds a tray shown on every page: what is in flight, what is waiting,
+     and what needs your attention. Queued reviews count as waiting, not active, and recent
+     transcript activity is never treated as live work.
+   - The web application (React, TypeScript, Vite, TanStack Query, Tailwind, Radix) has the
+     shell, the tray, a header with capacity and plan usage, and the code review list and
+     detail pages. It holds one event connection and refetches only what a topic changed, so
+     nothing polls, and a refresh never clears text you are typing. Other pages arrive with
+     their stages.
+
 Before building a later stage, read its section in `docs/design-rules.md`.
 
-The activity stream, overview, and web application (stage 6) come next.
+GitHub Issues and Projects sync (stage 7) comes next.
 
 ## Requirements
 
@@ -69,8 +82,13 @@ The activity stream, overview, and web application (stage 6) come next.
 
 ```bash
 cp .env.example .env   # then set DAFTPUNK_MCP_API_KEY
+scripts/web.sh         # build the web application into web/dist (needs Node and npm)
 scripts/dev.sh
 ```
+
+Then open `http://localhost:8090`. While working on the web application, `npm run dev` in `web/`
+serves it with live reloading on port 5173 and passes API calls to the server; set
+`DAFTPUNK_URL` if the server is not on port 8090.
 
 The server listens on `http://127.0.0.1:8090`. Postgres uses port 5439 and Redis uses 6389. If
 something else already uses those ports, set `DAFTPUNK_ADDR`, `DAFTPUNK_PG_PORT`,
@@ -159,5 +177,6 @@ tools, so try a dry-run review against a real pull request after changing anythi
 | `docs/design-rules.md` | Rules for the stages not built yet, learned from bugs in a similar system. |
 | `internal/` | The server's packages: startup, settings, prompts, harness, runs, review, and so on. |
 | `migrations/` | Plain SQL schema files, applied in timestamp order. |
-| `scripts/` | The configuration loader, the development runner, and the test runner. |
+| `scripts/` | The configuration loader, the development runner, the web build, and the test runner. |
+| `web/` | The web application. `src/api/schema.d.ts` is generated from `api/openapi.yaml`. |
 | `testdata/fakebin/` | Fake `claude`, `gh`, and `git` programs used by the tests. |
