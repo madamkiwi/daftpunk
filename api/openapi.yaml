@@ -511,7 +511,7 @@ paths:
       parameters:
         - { name: projectId, in: query, required: false, schema: { type: string } }
         - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/TicketState" } }
-        - { name: kind, in: query, required: false, schema: { type: string, enum: [issue, draft] } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [issue, draft, local] } }
         - { name: q, in: query, required: false, schema: { type: string }, description: Matched against title, repository, issue number, and labels. }
         - { name: removed, in: query, required: false, schema: { type: boolean } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000 } }
@@ -831,6 +831,30 @@ paths:
                   url: { type: string }
                   secret: { type: string, description: "Sign the raw body with HMAC-SHA256 under this secret." }
                   header: { type: string, description: "Send the signature in this header as sha256=<hex>." }
+  /projects/{projectId}/tickets:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: createTicket
+      summary: Create a ticket in daftpunk; it is filed as an issue when github.fileIssues is on
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTicket" }
+      responses:
+        "201": { $ref: "#/components/responses/TicketDetailResponse" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ticketId}/file:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: retryFiling
+      summary: Try filing again after a refusal or an unknown outcome; an issue already filed is found by its marker
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "400": { $ref: "#/components/responses/Invalid" }
 components:
   responses:
     Invalid:
@@ -1006,6 +1030,7 @@ components:
               description: GitHub Projects to follow. Each becomes a project with dispatch off.
               items: { $ref: "#/components/schemas/ProjectRef" }
             pollSeconds: { type: integer, minimum: 30, description: How often followed projects are read (default 60). }
+            fileIssues: { type: boolean, description: "File tickets created in daftpunk as issues and add them to the project, under your name. Off by default." }
     ProjectRef:
       type: object
       required: [owner, number]
@@ -1031,11 +1056,12 @@ components:
         error: { type: string, description: Empty when the last read worked. }
     SyncPass:
       type: object
-      required: [projects, failed, changed]
+      required: [projects, failed, changed, filed]
       properties:
         projects: { type: integer }
         failed: { type: integer }
         changed: { type: integer, description: Tickets created, changed, or marked removed. }
+        filed: { type: integer, description: Tickets filed as issues on this pass. }
     TicketState:
       type: string
       enum: [draft, planning, awaiting_input, executing, awaiting_validation, validated, closed]
@@ -1087,12 +1113,12 @@ components:
       required: [id, projectId, projectTitle, kind, repoOwner, repoName, issueNumber, url, title, issueState, stateReason,
         statusOption, state, priority, type, assignees, labels, fields, parentRef, archived, removed, blockedByOpen,
         githubUpdatedAt, updatedAt, objective, successCriteria, acceptanceTest, context, workStreamId, workflowName,
-        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt, branch, worktreePath, openQuestions, prNumber, prUrl]
+        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt, branch, worktreePath, openQuestions, prNumber, prUrl, before, after, fileState, fileError]
       properties:
         id: { type: string }
         projectId: { type: string }
         projectTitle: { type: string }
-        kind: { type: string, enum: [issue, draft], description: A draft item has no issue and is never dispatched. }
+        kind: { type: string, enum: [issue, draft, local], description: "A draft item has no issue and is never dispatched. A local ticket was created in daftpunk and is not filed yet." }
         repoOwner: { type: string }
         repoName: { type: string }
         issueNumber: { type: integer, nullable: true }
@@ -1130,6 +1156,10 @@ components:
         openQuestions: { type: integer, description: Worker questions waiting for an answer. }
         prNumber: { type: integer, nullable: true, description: The ticket's pull request, once daftpunk opened or found it. }
         prUrl: { type: string }
+        before: { type: string, description: "The Before part of the issue body, for a ticket created in daftpunk." }
+        after: { type: string, description: "The After part of the issue body." }
+        fileState: { type: string, enum: ["", pending, filed, rejected, unknown], description: "Filing a ticket created in daftpunk as an issue. Rejected and unknown are not retried until you ask." }
+        fileError: { type: string }
     Dependency:
       type: object
       required: [owner, repo, number, state, title, url, ticketId]
@@ -1158,6 +1188,8 @@ components:
         successCriteria: { type: string }
         acceptanceTest: { type: string }
         context: { type: string }
+        before: { type: string }
+        after: { type: string }
         workStreamId: { type: string, description: An empty string removes the ticket from its work stream. }
     TicketEvent:
       type: object
@@ -1304,6 +1336,20 @@ components:
         answer: { type: string }
         askedAt: { type: string, format: date-time }
         answeredAt: { type: string, format: date-time, nullable: true }
+    NewTicket:
+      type: object
+      required: [title]
+      properties:
+        repo: { type: string, description: "owner/name; empty uses the project's primary repository." }
+        title: { type: string }
+        objective: { type: string, description: The Abstract part of the issue body. }
+        context: { type: string, description: The Components part. }
+        before: { type: string }
+        after: { type: string }
+        successCriteria: { type: string }
+        acceptanceTest: { type: string }
+        priority: { type: string, enum: [P0, P1, P2, P3] }
+        type: { type: string }
     WorkerInput:
       type: object
       required: [name, model]

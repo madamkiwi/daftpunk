@@ -98,6 +98,30 @@ func (e FindingSeverity) Valid() bool {
 	}
 }
 
+// Defines values for NewTicketPriority.
+const (
+	NewTicketPriorityP0 NewTicketPriority = "P0"
+	NewTicketPriorityP1 NewTicketPriority = "P1"
+	NewTicketPriorityP2 NewTicketPriority = "P2"
+	NewTicketPriorityP3 NewTicketPriority = "P3"
+)
+
+// Valid indicates whether the value is a known member of the NewTicketPriority enum.
+func (e NewTicketPriority) Valid() bool {
+	switch e {
+	case NewTicketPriorityP0:
+		return true
+	case NewTicketPriorityP1:
+		return true
+	case NewTicketPriorityP2:
+		return true
+	case NewTicketPriorityP3:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PhaseAction.
 const (
 	PhaseActionMergePr PhaseAction = "merge_pr"
@@ -605,10 +629,38 @@ func (e SettingsDeliveryMode) Valid() bool {
 	}
 }
 
+// Defines values for TicketFileState.
+const (
+	TicketFileStateEmpty    TicketFileState = ""
+	TicketFileStateFiled    TicketFileState = "filed"
+	TicketFileStatePending  TicketFileState = "pending"
+	TicketFileStateRejected TicketFileState = "rejected"
+	TicketFileStateUnknown  TicketFileState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the TicketFileState enum.
+func (e TicketFileState) Valid() bool {
+	switch e {
+	case TicketFileStateEmpty:
+		return true
+	case TicketFileStateFiled:
+		return true
+	case TicketFileStatePending:
+		return true
+	case TicketFileStateRejected:
+		return true
+	case TicketFileStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TicketKind.
 const (
 	TicketKindDraft TicketKind = "draft"
 	TicketKindIssue TicketKind = "issue"
+	TicketKindLocal TicketKind = "local"
 )
 
 // Valid indicates whether the value is a known member of the TicketKind enum.
@@ -617,6 +669,8 @@ func (e TicketKind) Valid() bool {
 	case TicketKindDraft:
 		return true
 	case TicketKindIssue:
+		return true
+	case TicketKindLocal:
 		return true
 	default:
 		return false
@@ -701,10 +755,38 @@ func (e TicketWorkflowStatus) Valid() bool {
 	}
 }
 
+// Defines values for TicketDetailFileState.
+const (
+	TicketDetailFileStateEmpty    TicketDetailFileState = ""
+	TicketDetailFileStateFiled    TicketDetailFileState = "filed"
+	TicketDetailFileStatePending  TicketDetailFileState = "pending"
+	TicketDetailFileStateRejected TicketDetailFileState = "rejected"
+	TicketDetailFileStateUnknown  TicketDetailFileState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the TicketDetailFileState enum.
+func (e TicketDetailFileState) Valid() bool {
+	switch e {
+	case TicketDetailFileStateEmpty:
+		return true
+	case TicketDetailFileStateFiled:
+		return true
+	case TicketDetailFileStatePending:
+		return true
+	case TicketDetailFileStateRejected:
+		return true
+	case TicketDetailFileStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TicketDetailKind.
 const (
 	TicketDetailKindDraft TicketDetailKind = "draft"
 	TicketDetailKindIssue TicketDetailKind = "issue"
+	TicketDetailKindLocal TicketDetailKind = "local"
 )
 
 // Valid indicates whether the value is a known member of the TicketDetailKind enum.
@@ -713,6 +795,8 @@ func (e TicketDetailKind) Valid() bool {
 	case TicketDetailKindDraft:
 		return true
 	case TicketDetailKindIssue:
+		return true
+	case TicketDetailKindLocal:
 		return true
 	default:
 		return false
@@ -960,6 +1044,7 @@ func (e ListSessionsParamsOrigin) Valid() bool {
 const (
 	ListTicketsParamsKindDraft ListTicketsParamsKind = "draft"
 	ListTicketsParamsKindIssue ListTicketsParamsKind = "issue"
+	ListTicketsParamsKindLocal ListTicketsParamsKind = "local"
 )
 
 // Valid indicates whether the value is a known member of the ListTicketsParamsKind enum.
@@ -968,6 +1053,8 @@ func (e ListTicketsParamsKind) Valid() bool {
 	case ListTicketsParamsKindDraft:
 		return true
 	case ListTicketsParamsKindIssue:
+		return true
+	case ListTicketsParamsKindLocal:
 		return true
 	default:
 		return false
@@ -1164,6 +1251,29 @@ type JobResult struct {
 	// Queued IDs of reviews this run queued.
 	Queued []string `json:"queued"`
 }
+
+// NewTicket defines model for NewTicket.
+type NewTicket struct {
+	AcceptanceTest *string `json:"acceptanceTest,omitempty"`
+	After          *string `json:"after,omitempty"`
+	Before         *string `json:"before,omitempty"`
+
+	// Context The Components part.
+	Context *string `json:"context,omitempty"`
+
+	// Objective The Abstract part of the issue body.
+	Objective *string            `json:"objective,omitempty"`
+	Priority  *NewTicketPriority `json:"priority,omitempty"`
+
+	// Repo owner/name; empty uses the project's primary repository.
+	Repo            *string `json:"repo,omitempty"`
+	SuccessCriteria *string `json:"successCriteria,omitempty"`
+	Title           string  `json:"title"`
+	Type            *string `json:"type,omitempty"`
+}
+
+// NewTicketPriority defines model for NewTicket.Priority.
+type NewTicketPriority string
 
 // Overview defines model for Overview.
 type Overview struct {
@@ -1651,6 +1761,9 @@ type Settings struct {
 
 	// Github GitHub Issues and Projects sync. Reads only in this stage.
 	Github *struct {
+		// FileIssues File tickets created in daftpunk as issues and add them to the project, under your name. Off by default.
+		FileIssues *bool `json:"fileIssues,omitempty"`
+
 		// PollSeconds How often followed projects are read (default 60).
 		PollSeconds *int `json:"pollSeconds,omitempty"`
 
@@ -1746,8 +1859,11 @@ type StatusOption struct {
 // SyncPass defines model for SyncPass.
 type SyncPass struct {
 	// Changed Tickets created
-	Changed  int `json:"changed"`
-	Failed   int `json:"failed"`
+	Changed int `json:"changed"`
+	Failed  int `json:"failed"`
+
+	// Filed Tickets filed as issues on this pass.
+	Filed    int `json:"filed"`
 	Projects int `json:"projects"`
 }
 
@@ -1777,27 +1893,37 @@ type SystemStatus struct {
 
 // Ticket defines model for Ticket.
 type Ticket struct {
-	AcceptanceTest string   `json:"acceptanceTest"`
-	Archived       bool     `json:"archived"`
-	Assignees      []string `json:"assignees"`
+	AcceptanceTest string `json:"acceptanceTest"`
+
+	// After The After part of the issue body.
+	After     string   `json:"after"`
+	Archived  bool     `json:"archived"`
+	Assignees []string `json:"assignees"`
+
+	// Before The Before part of the issue body, for a ticket created in daftpunk.
+	Before string `json:"before"`
 
 	// BlockedByOpen How many blocking issues are still open.
 	BlockedByOpen int    `json:"blockedByOpen"`
 	BlockedReason string `json:"blockedReason"`
 
 	// Branch The ticket branch
-	Branch          string            `json:"branch"`
-	Context         string            `json:"context"`
-	CurrentPhase    string            `json:"currentPhase"`
-	Fields          map[string]string `json:"fields"`
-	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
-	Id              string            `json:"id"`
-	IssueNumber     *int              `json:"issueNumber"`
+	Branch       string            `json:"branch"`
+	Context      string            `json:"context"`
+	CurrentPhase string            `json:"currentPhase"`
+	Fields       map[string]string `json:"fields"`
+	FileError    string            `json:"fileError"`
+
+	// FileState Filing a ticket created in daftpunk as an issue. Rejected and unknown are not retried until you ask.
+	FileState       TicketFileState `json:"fileState"`
+	GithubUpdatedAt *time.Time      `json:"githubUpdatedAt"`
+	Id              string          `json:"id"`
+	IssueNumber     *int            `json:"issueNumber"`
 
 	// IssueState open or closed; empty for a draft item.
 	IssueState string `json:"issueState"`
 
-	// Kind A draft item has no issue and is never dispatched.
+	// Kind A draft item has no issue and is never dispatched. A local ticket was created in daftpunk and is not filed yet.
 	Kind      TicketKind `json:"kind"`
 	Labels    []string   `json:"labels"`
 	Objective string     `json:"objective"`
@@ -1840,7 +1966,10 @@ type Ticket struct {
 	WorktreePath   string               `json:"worktreePath"`
 }
 
-// TicketKind A draft item has no issue and is never dispatched.
+// TicketFileState Filing a ticket created in daftpunk as an issue. Rejected and unknown are not retried until you ask.
+type TicketFileState string
+
+// TicketKind A draft item has no issue and is never dispatched. A local ticket was created in daftpunk and is not filed yet.
 type TicketKind string
 
 // TicketPhaseStatus defines model for Ticket.PhaseStatus.
@@ -1854,10 +1983,16 @@ type TicketWorkflowStatus string
 
 // TicketDetail defines model for TicketDetail.
 type TicketDetail struct {
-	AcceptanceTest string       `json:"acceptanceTest"`
-	Archived       bool         `json:"archived"`
-	Assignees      []string     `json:"assignees"`
-	BlockedBy      []Dependency `json:"blockedBy"`
+	AcceptanceTest string `json:"acceptanceTest"`
+
+	// After The After part of the issue body.
+	After     string   `json:"after"`
+	Archived  bool     `json:"archived"`
+	Assignees []string `json:"assignees"`
+
+	// Before The Before part of the issue body, for a ticket created in daftpunk.
+	Before    string       `json:"before"`
+	BlockedBy []Dependency `json:"blockedBy"`
 
 	// BlockedByOpen How many blocking issues are still open.
 	BlockedByOpen int          `json:"blockedByOpen"`
@@ -1866,18 +2001,22 @@ type TicketDetail struct {
 	Body          string       `json:"body"`
 
 	// Branch The ticket branch
-	Branch          string            `json:"branch"`
-	Context         string            `json:"context"`
-	CurrentPhase    string            `json:"currentPhase"`
-	Fields          map[string]string `json:"fields"`
-	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
-	Id              string            `json:"id"`
-	IssueNumber     *int              `json:"issueNumber"`
+	Branch       string            `json:"branch"`
+	Context      string            `json:"context"`
+	CurrentPhase string            `json:"currentPhase"`
+	Fields       map[string]string `json:"fields"`
+	FileError    string            `json:"fileError"`
+
+	// FileState Filing a ticket created in daftpunk as an issue. Rejected and unknown are not retried until you ask.
+	FileState       TicketDetailFileState `json:"fileState"`
+	GithubUpdatedAt *time.Time            `json:"githubUpdatedAt"`
+	Id              string                `json:"id"`
+	IssueNumber     *int                  `json:"issueNumber"`
 
 	// IssueState open or closed; empty for a draft item.
 	IssueState string `json:"issueState"`
 
-	// Kind A draft item has no issue and is never dispatched.
+	// Kind A draft item has no issue and is never dispatched. A local ticket was created in daftpunk and is not filed yet.
 	Kind      TicketDetailKind `json:"kind"`
 	Labels    []string         `json:"labels"`
 	Objective string           `json:"objective"`
@@ -1923,7 +2062,10 @@ type TicketDetail struct {
 	WorktreePath   string                     `json:"worktreePath"`
 }
 
-// TicketDetailKind A draft item has no issue and is never dispatched.
+// TicketDetailFileState Filing a ticket created in daftpunk as an issue. Rejected and unknown are not retried until you ask.
+type TicketDetailFileState string
+
+// TicketDetailKind A draft item has no issue and is never dispatched. A local ticket was created in daftpunk and is not filed yet.
 type TicketDetailKind string
 
 // TicketDetailPhaseStatus defines model for TicketDetail.PhaseStatus.
@@ -1954,6 +2096,8 @@ type TicketEventSource string
 // TicketFieldsPatch defines model for TicketFieldsPatch.
 type TicketFieldsPatch struct {
 	AcceptanceTest  *string `json:"acceptanceTest,omitempty"`
+	After           *string `json:"after,omitempty"`
+	Before          *string `json:"before,omitempty"`
 	Context         *string `json:"context,omitempty"`
 	Objective       *string `json:"objective,omitempty"`
 	SuccessCriteria *string `json:"successCriteria,omitempty"`
@@ -2230,6 +2374,9 @@ type ListWorkflowsParams struct {
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = ProjectPatch
 
+// CreateTicketJSONRequestBody defines body for CreateTicket for application/json ContentType.
+type CreateTicketJSONRequestBody = NewTicket
+
 // OverridePromptJSONRequestBody defines body for OverridePrompt for application/json ContentType.
 type OverridePromptJSONRequestBody OverridePromptJSONBody
 
@@ -2322,6 +2469,9 @@ type ServerInterface interface {
 	// UpdateProject Correct the state mapping or choose the primary repository
 	// (PATCH /projects/{projectId})
 	UpdateProject(w http.ResponseWriter, r *http.Request, projectId string)
+	// CreateTicket Create a ticket in daftpunk; it is filed as an issue when github.fileIssues is on
+	// (POST /projects/{projectId}/tickets)
+	CreateTicket(w http.ResponseWriter, r *http.Request, projectId string)
 
 	// (GET /prompts)
 	ListPrompts(w http.ResponseWriter, r *http.Request)
@@ -2409,6 +2559,9 @@ type ServerInterface interface {
 	// UpdateTicketFields Edit the ticket's contract or work stream
 	// (PATCH /tickets/{ticketId}/fields)
 	UpdateTicketFields(w http.ResponseWriter, r *http.Request, ticketId string)
+	// RetryFiling Try filing again after a refusal or an unknown outcome; an issue already filed is found by its marker
+	// (POST /tickets/{ticketId}/file)
+	RetryFiling(w http.ResponseWriter, r *http.Request, ticketId string)
 	// ReopenTicket Move a closed ticket back to draft
 	// (POST /tickets/{ticketId}/reopen)
 	ReopenTicket(w http.ResponseWriter, r *http.Request, ticketId string)
@@ -2756,6 +2909,32 @@ func (siw *ServerInterfaceWrapper) UpdateProject(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateProject(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTicket operation middleware
+func (siw *ServerInterfaceWrapper) CreateTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTicket(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3698,6 +3877,32 @@ func (siw *ServerInterfaceWrapper) UpdateTicketFields(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// RetryFiling operation middleware
+func (siw *ServerInterfaceWrapper) RetryFiling(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryFiling(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReopenTicket operation middleware
 func (siw *ServerInterfaceWrapper) ReopenTicket(w http.ResponseWriter, r *http.Request) {
 
@@ -4260,6 +4465,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/escalations", wrapper.ListEscalations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/escalations/{escalationId}/answer", wrapper.AnswerEscalation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/attempts/{attemptId}/hook", wrapper.GetAttemptHook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{projectId}/tickets", wrapper.CreateTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/file", wrapper.RetryFiling)
 
 	return m
 }

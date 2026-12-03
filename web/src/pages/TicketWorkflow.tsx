@@ -196,12 +196,14 @@ export function WorkflowPanel({ t }: { t: TicketDetail }) {
   );
 }
 
-type Draft = { objective: string; successCriteria: string; acceptanceTest: string; context: string };
+type Draft = { objective: string; successCriteria: string; acceptanceTest: string; context: string; before: string; after: string };
 const contractFields: { key: keyof Draft; label: string; hint: string }[] = [
   { key: "objective", label: "Objective", hint: "What the ticket must achieve." },
   { key: "successCriteria", label: "Success criteria", hint: "How to tell it is done." },
   { key: "acceptanceTest", label: "Acceptance test", hint: "The check a validator runs." },
   { key: "context", label: "Context", hint: "Anything a worker should know." },
+  { key: "before", label: "Before", hint: "How it behaves now." },
+  { key: "after", label: "After", hint: "How it should behave." },
 ];
 
 // Contract edits the ticket's local contract. It keeps its own draft and sends only the fields
@@ -281,6 +283,9 @@ const eventText: Record<string, string> = {
   conflict_resolved: "conflicts resolved",
   merged: "merged",
   phase_released: "checking again",
+  created: "created in daftpunk",
+  filed: "filed as an issue",
+  filing_failed: "filing failed",
 };
 
 export function History({ id, updatedAt }: { id: string; updatedAt: string }) {
@@ -372,6 +377,35 @@ export function Questions({ t }: { t: TicketDetail }) {
         ))}
       </ul>
       {answer.error && <p className="text-[12px] text-red-300">{String(answer.error.message)}</p>}
+    </div>
+  );
+}
+
+// Filing shows where filing a ticket created in daftpunk as an issue stands, with a retry after a
+// refusal or an unknown outcome.
+export function Filing({ t }: { t: TicketDetail }) {
+  const qc = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => unwrap(api.POST("/tickets/{ticketId}/file", { params: { path: { ticketId: t.id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tickets"] }),
+  });
+  if (!t.fileState) return null;
+  const text: Record<string, string> = {
+    pending: "Waiting to be filed as an issue. Nothing is written until filing is on in settings.",
+    filed: "Filed as an issue and added to the project.",
+    rejected: "GitHub refused to file it. It is not retried until you ask.",
+    unknown: "Filing had an unknown outcome, so it was not repeated. Check the repository, then retry; an issue already filed is found, not filed again.",
+  };
+  return (
+    <div className="panel flex flex-wrap items-center gap-2 p-3 text-[12.5px]">
+      <span className="label">Filing</span>
+      <Badge value={t.fileState} meaning={t.fileState === "filed" ? "done" : t.fileState === "pending" ? "waiting" : "attention"} />
+      <span className="text-white/60">{text[t.fileState]}</span>
+      {t.fileError && <span className="w-full text-[11.5px] text-red-300/90">{t.fileError}</span>}
+      {(t.fileState === "rejected" || t.fileState === "unknown") && (
+        <button className="btn" disabled={retry.isPending} onClick={() => retry.mutate()}>Retry filing</button>
+      )}
+      {retry.error && <span className="text-[12px] text-red-300">{String(retry.error.message)}</span>}
     </div>
   );
 }

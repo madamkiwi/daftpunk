@@ -908,6 +908,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a ticket in daftpunk; it is filed as an issue when github.fileIssues is on */
+        post: operations["createTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try filing again after a refusal or an unknown outcome; an issue already filed is found by its marker */
+        post: operations["retryFiling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1059,6 +1097,8 @@ export interface components {
                 projects?: components["schemas"]["ProjectRef"][];
                 /** @description How often followed projects are read (default 60). */
                 pollSeconds?: number;
+                /** @description File tickets created in daftpunk as issues and add them to the project, under your name. Off by default. */
+                fileIssues?: boolean;
             };
         };
         ProjectRef: {
@@ -1089,6 +1129,8 @@ export interface components {
             failed: number;
             /** @description Tickets created */
             changed: number;
+            /** @description Tickets filed as issues on this pass. */
+            filed: number;
         };
         /** @enum {string} */
         TicketState: "draft" | "planning" | "awaiting_input" | "executing" | "awaiting_validation" | "validated" | "closed";
@@ -1145,10 +1187,10 @@ export interface components {
             projectId: string;
             projectTitle: string;
             /**
-             * @description A draft item has no issue and is never dispatched.
+             * @description A draft item has no issue and is never dispatched. A local ticket was created in daftpunk and is not filed yet.
              * @enum {string}
              */
-            kind: "issue" | "draft";
+            kind: "issue" | "draft" | "local";
             repoOwner: string;
             repoName: string;
             issueNumber: number | null;
@@ -1203,6 +1245,16 @@ export interface components {
             /** @description The ticket's pull request */
             prNumber: number | null;
             prUrl: string;
+            /** @description The Before part of the issue body, for a ticket created in daftpunk. */
+            before: string;
+            /** @description The After part of the issue body. */
+            after: string;
+            /**
+             * @description Filing a ticket created in daftpunk as an issue. Rejected and unknown are not retried until you ask.
+             * @enum {string}
+             */
+            fileState: "" | "pending" | "filed" | "rejected" | "unknown";
+            fileError: string;
         };
         Dependency: {
             owner: string;
@@ -1228,6 +1280,8 @@ export interface components {
             successCriteria?: string;
             acceptanceTest?: string;
             context?: string;
+            before?: string;
+            after?: string;
             /** @description An empty string removes the ticket from its work stream. */
             workStreamId?: string;
         };
@@ -1368,6 +1422,22 @@ export interface components {
             askedAt: string;
             /** Format: date-time */
             answeredAt: string | null;
+        };
+        NewTicket: {
+            /** @description owner/name; empty uses the project's primary repository. */
+            repo?: string;
+            title: string;
+            /** @description The Abstract part of the issue body. */
+            objective?: string;
+            /** @description The Components part. */
+            context?: string;
+            before?: string;
+            after?: string;
+            successCriteria?: string;
+            acceptanceTest?: string;
+            /** @enum {string} */
+            priority?: "P0" | "P1" | "P2" | "P3";
+            type?: string;
         };
         WorkerInput: {
             name: string;
@@ -2659,7 +2729,7 @@ export interface operations {
             query?: {
                 projectId?: string;
                 state?: components["schemas"]["TicketState"];
-                kind?: "issue" | "draft";
+                kind?: "issue" | "draft" | "local";
                 /** @description Matched against title */
                 q?: string;
                 removed?: boolean;
@@ -3178,6 +3248,41 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    createTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTicket"];
+            };
+        };
+        responses: {
+            201: components["responses"]["TicketDetailResponse"];
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    retryFiling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            400: components["responses"]["Invalid"];
         };
     };
 }

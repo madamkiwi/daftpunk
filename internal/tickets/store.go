@@ -25,6 +25,8 @@ type FieldsPatch struct {
 	SuccessCriteria *string
 	AcceptanceTest  *string
 	Context         *string
+	Before          *string
+	After           *string
 	WorkStreamID    *string
 }
 
@@ -50,7 +52,7 @@ func (s *Store) UpdateFields(ctx context.Context, id string, p FieldsPatch) erro
 		return err
 	}
 	for col, v := range map[string]*string{"objective": p.Objective, "success_criteria": p.SuccessCriteria,
-		"acceptance_test": p.AcceptanceTest, "context": p.Context} {
+		"acceptance_test": p.AcceptanceTest, "context": p.Context, "before_text": p.Before, "after_text": p.After} {
 		if err := set(col, v); err != nil {
 			return err
 		}
