@@ -42,6 +42,10 @@ func (s *Server) Handler() http.Handler {
 	// server's API key, then a worker credential bound to one phase attempt.
 	mux.Handle("/mcp", requireMCPKey(s.app.Cfg.MCPAPIKey, s.app.Tools))
 
+	// Signed inbound hooks for webhook gates and external callbacks. Each request is signed with
+	// a secret that works for one phase attempt only.
+	mux.Handle("POST /hooks/attempts/{attemptId}", s.app.Hooks)
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})

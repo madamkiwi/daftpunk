@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +42,11 @@ type Dispatcher struct {
 	MCPURL, MCPKey string
 	DataDir        string
 	Log            *slog.Logger
+	// GitHub reads pull requests and checks and merges; HTTP serves HTTP checks and external
+	// phases; HookBase is where signed inbound hooks arrive.
+	GitHub   GitHub
+	HTTP     *http.Client
+	HookBase string
 
 	mu      sync.Mutex
 	running map[string]Running // by phase attempt
@@ -65,6 +72,7 @@ type Pass struct {
 	Ready    int        `json:"ready"`
 	Skipped  string     `json:"skipped"`
 	Removed  int        `json:"worktreesRemoved"`
+	Checked  int        `json:"phasesMoved"`
 	Error    string     `json:"error"`
 	Capacity int        `json:"capacity"`
 }
@@ -185,6 +193,14 @@ func (d *Dispatcher) Reconcile(ctx context.Context) Pass {
 		pass.Error = err.Error()
 	}
 
+	if d.GitHub != nil {
+		moved, err := d.evaluate(ctx)
+		pass.Checked = moved
+		if err != nil {
+			pass.Error = err.Error()
+		}
+	}
+
 	cands, err := d.candidates(ctx)
 	if err != nil {
 		pass.Error = err.Error()
@@ -282,8 +298,8 @@ func (d *Dispatcher) launch(ctx context.Context, c candidate) bool {
 
 // RoleFor maps a task type to its prompt role.
 func RoleFor(taskType string) string {
-	if taskType == "generic" {
-		return roles.DispatchGeneric
+	if r, ok := roleOverrides[taskType]; ok {
+		return r
 	}
 	return "dispatch.task." + taskType
 }
@@ -362,6 +378,14 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 		return
 	}
 	b.Branch, b.Base, b.BaseCommit, b.Worktree = wt.Branch, wt.Base, wt.BaseCommit, wt.Path
+	if c.phase.TaskType == ConflictTask {
+		var owner, repo string
+		_ = d.Pool.QueryRow(ctx, `SELECT repo_owner, repo_name FROM tickets WHERE id::text = $1`, c.ticket).Scan(&owner, &repo)
+		if b.MergeBase, err = d.Git.FetchBase(ctx, wt.Path, owner, repo, wt.Base); err != nil {
+			requeue("could not fetch the latest base: " + err.Error())
+			return
+		}
+	}
 	sys, err := d.Prompts.Compose(ctx, roles.DispatchGeneric, worker.Instructions)
 	if err == nil && role != roles.DispatchGeneric {
 		var task string
@@ -565,28 +589,61 @@ func (d *Dispatcher) cleanup(ctx context.Context) (int, error) {
 	return removed, nil
 }
 
-// Recover puts attempts that were running when the server stopped back in the queue. Their
-// workers died with the server.
+// Recover handles attempts that were running when the server stopped. A worker's attempt, or a
+// conflict resolver's, goes back in the queue, because its process died with the server. An
+// external call or a merge that may have been in flight is failed instead, because repeating a
+// write whose outcome is unknown is never automatic (design rule R9). Callbacks and polls keep
+// waiting.
 func Recover(ctx context.Context, pool *pgxpool.Pool, engine *workflow.Engine, maxExits int) (int, error) {
-	rows, err := pool.Query(ctx, `SELECT t.id::text, a.id::text FROM phase_attempts a JOIN tickets t ON t.phase_attempt_id = a.id
+	rows, err := pool.Query(ctx, `SELECT t.id::text, a.id::text, t.current_phase, v.phases, coalesce(a.signals->>'resolving', '')
+		FROM phase_attempts a JOIN tickets t ON t.phase_attempt_id = a.id JOIN workflow_versions v ON v.id = t.workflow_version_id
 		WHERE a.status = 'running'`)
 	if err != nil {
 		return 0, err
 	}
-	var pairs [][2]string
+	type item struct {
+		ticket, attempt, resolving string
+		phase                      workflow.Phase
+	}
+	var items []item
 	for rows.Next() {
-		var p [2]string
-		if err := rows.Scan(&p[0], &p[1]); err != nil {
+		var it item
+		var key string
+		var raw []byte
+		if err := rows.Scan(&it.ticket, &it.attempt, &key, &raw, &it.resolving); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		pairs = append(pairs, p)
+		var phases []workflow.Phase
+		_ = json.Unmarshal(raw, &phases)
+		for _, p := range phases {
+			if p.Key == key {
+				it.phase = p
+			}
+		}
+		items = append(items, it)
 	}
 	rows.Close()
-	for _, p := range pairs {
-		if err := engine.Requeue(ctx, p[0], p[1], "the server restarted while the worker ran", maxExits); err != nil {
+	const why = "the server restarted while this ran"
+	for _, it := range items {
+		var err error
+		switch {
+		case it.phase.Type == "agent", it.phase.Type == "action" && it.resolving == "true":
+			err = engine.Requeue(ctx, it.ticket, it.attempt, why, maxExits)
+		case it.phase.Type == "external" && it.phase.External != nil && it.phase.External.Mode != "call":
+			continue
+		default:
+			err = engine.Fail(ctx, it.ticket, it.attempt, why+"; its outcome is unknown, so it was not repeated. Check, then retry.",
+				tickets.SourceDispatcher)
+		}
+		if err != nil {
 			return 0, err
 		}
 	}
-	return len(pairs), nil
+	return len(items), nil
+}
+
+// HookURL is where an external system sends a signed webhook or callback for an attempt.
+func (d *Dispatcher) HookURL(attempt string) string {
+	return strings.TrimRight(d.HookBase, "/") + "/hooks/attempts/" + attempt
 }

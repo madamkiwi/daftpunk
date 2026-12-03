@@ -34,10 +34,13 @@ type DispatchSettings struct {
 	Paused bool `json:"paused"`
 	// Concurrency is how many dispatched workers run at once, within the harness cap.
 	Concurrency int `json:"concurrency"`
-	// Publish would let workers push branches and open pull requests under the operator's
-	// name. It must stay off in this build: workers run in dry-run mode, where pushing and gh
-	// are blocked and a run submits its local branch.
+	// Publish lets daftpunk push a ticket branch and open its pull request, under the operator's
+	// name, when an implementing worker submits. Workers themselves never push: their own
+	// environment always blocks pushing and gh. Off by default.
 	Publish bool `json:"publish"`
+	// Merge lets the merge loop bring a validated ticket's pull request up to date with its base
+	// and squash-merge it, pinned to the head commit that was checked. Off by default.
+	Merge bool `json:"merge"`
 	// LeaseSeconds is how long a ticket lease lasts between renewals.
 	LeaseSeconds int `json:"leaseSeconds"`
 	// MaxExits is how many times a worker may exit without submitting before the ticket waits
@@ -229,9 +232,6 @@ func (s Settings) Validate() error {
 	}
 	if s.Dispatch.Concurrency < 1 {
 		problems = append(problems, "dispatch.concurrency must be at least 1")
-	}
-	if s.Dispatch.Publish {
-		problems = append(problems, "dispatch.publish cannot be turned on yet: workers run in dry-run mode until pushing is built")
 	}
 	if s.Dispatch.LeaseSeconds < 30 || s.Dispatch.LeaseSeconds > 600 {
 		problems = append(problems, "dispatch.leaseSeconds must be between 30 and 600")

@@ -7,7 +7,7 @@ needs a human.
 
 ## Status
 
-Stages 1 to 7 of 9 are built, and stage 8 is under way:
+Stages 1 to 8 of 9 are built:
 
 1. **Server.** The server only listens on the loopback address. Database migrations run at
    startup, and only one server can use a given database at a time.
@@ -107,9 +107,9 @@ Before building a later stage, read its section in `docs/design-rules.md`.
    - The tray lists running steps as in flight, ready steps as waiting, and failed steps and
      approvals as needing attention.
 
-   **The dispatcher** (second of three parts of stage 8). Workers run in dry-run mode: they
-   commit on the ticket branch, and pushing and `gh` are blocked in their environment, so
-   nothing reaches GitHub. `dispatch.publish` cannot be turned on yet.
+   **The dispatcher** (second of three parts of stage 8). Workers never push: their environment
+   blocks pushing and `gh`, and they commit on the ticket branch. daftpunk itself publishes and
+   merges, each behind its own switch, both off by default.
    - Nothing runs for a project until you turn its dispatch switch on (Settings, GitHub Projects).
      `dispatch.paused` stops new workers, and `dispatch.concurrency` (2) caps how many run at once.
    - The dispatcher reacts to ticket changes and checks every minute. It claims a ready agent
@@ -130,7 +130,25 @@ Before building a later stage, read its section in `docs/design-rules.md`.
      stops, the ticket asks you what to do. A worker's own question also waits for your answer,
      and the answer goes into the next attempt's brief.
 
-The merge loop and the GitHub checks gate (8c) come next.
+   **Delivery** (third part of stage 8).
+   - `dispatch.publish`: when a worker submits commits, daftpunk pushes the branch and opens one
+     pull request whose description closes the issue. An open pull request for the branch is
+     reused, and a pull request GitHub says already exists counts as done.
+   - Gates are checked on every pass: GitHub checks on the pull request's head (failing checks
+     follow the gate's on-failure jump), your approval, a signed inbound webhook, and an HTTP
+     check that must answer 2xx. External phases call a URL once, wait for a signed callback, or
+     poll until the system reports succeeded or failed.
+   - `dispatch.merge`: for a validated ticket, the merge loop brings a pull request that is
+     behind up to date, starts the conflict resolver when it conflicts (up to five runs, then it
+     asks you), waits for its checks, and squash-merges pinned to the head that was checked.
+   - A GitHub write that is refused changes nothing and is reported; a write or external call
+     whose outcome is unknown fails its phase and is never repeated automatically, including
+     after a restart.
+   - Signed hooks arrive at `/hooks/attempts/<attempt>`, signed with HMAC-SHA256 under a secret
+     that works for that attempt only; the ticket page shows the address and secret.
+
+The command center, outbound sync (filing issues, moving Status, closing), and reports (stage 9)
+come next.
 
 ## Requirements
 

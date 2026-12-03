@@ -23,6 +23,34 @@ function phaseKind(p: PhaseView) {
   return `external ${p.external?.mode ?? ""}`;
 }
 
+function needsHook(p: PhaseView) {
+  return (p.type === "gate" && (p.conditions ?? []).some((c) => c.type === "webhook")) || (p.type === "external" && p.external?.mode === "callback");
+}
+
+// HookInfo shows where an external system sends the signed webhook or callback for this attempt.
+function HookInfo({ ticketId, attemptId }: { ticketId: string; attemptId: string }) {
+  const [open, setOpen] = useState(false);
+  const hook = useQuery({
+    queryKey: ["tickets", "hook", attemptId],
+    queryFn: () => unwrap(api.GET("/tickets/{ticketId}/attempts/{attemptId}/hook", { params: { path: { ticketId, attemptId } } })),
+    enabled: open,
+  });
+  if (!open) {
+    return (
+      <button className="text-[11px] text-white/45 hover:text-accent" onClick={() => setOpen(true)}>
+        Show the signed hook address
+      </button>
+    );
+  }
+  return (
+    <div className="space-y-0.5 rounded-md border border-white/10 bg-black/30 p-2 font-mono text-[11px] text-white/65">
+      <div>POST {hook.data?.url ?? "…"}</div>
+      <div>{hook.data?.header}: sha256=HMAC-SHA256(body, secret)</div>
+      <div className="break-all">secret {hook.data?.secret ?? "…"}</div>
+    </div>
+  );
+}
+
 function PhaseRow({ p, i, t, step }: { p: PhaseView; i: number; t: TicketDetail; step: ReturnType<typeof useTicketStep> }) {
   const path = { params: { path: { ticketId: t.id, attemptId: p.attemptId ?? "" } } };
   const canApprove = p.current && p.approvalAsked && p.status === "blocked" && !p.approvedAt;
@@ -45,6 +73,7 @@ function PhaseRow({ p, i, t, step }: { p: PhaseView; i: number; t: TicketDetail;
           <div className="text-[11.5px] text-amber-100/70">{(p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt}</div>
         )}
         {p.error && <div className="text-[11.5px] text-red-300/90">{p.error}</div>}
+        {p.current && p.attemptId && needsHook(p) && <HookInfo ticketId={t.id} attemptId={p.attemptId} />}
         {p.current && t.blockedReason && p.status === "blocked" && <div className="text-[11.5px] text-white/45">{t.blockedReason}</div>}
       </div>
       <div className="flex items-center gap-1.5">
@@ -126,7 +155,13 @@ export function WorkflowPanel({ t }: { t: TicketDetail }) {
               <span className="truncate font-mono text-white/35">{t.worktreePath}</span>
             </Hint>
           )}
-          <Badge value="dry run" meaning="neutral" title="Workers commit on this branch; pushing and gh are blocked." />
+          {t.prUrl ? (
+            <a className="ref" href={t.prUrl} target="_blank" rel="noreferrer">
+              pull request #{t.prNumber}
+            </a>
+          ) : (
+            <Badge value="no pull request" meaning="neutral" title="daftpunk opens one when a worker submits and publishing is on." />
+          )}
         </div>
       )}
       {t.kind === "draft" && <p className="text-[12px] text-white/45">A draft item has no issue yet, so it cannot have a workflow.</p>}
@@ -239,6 +274,13 @@ const eventText: Record<string, string> = {
   escalated: "a worker asked a question",
   answered: "you answered",
   read_only_violation: "a read-only worker changed files",
+  pushed: "pushed the branch",
+  pull_request_opened: "opened the pull request",
+  publish_failed: "publishing failed",
+  branch_updated: "brought the branch up to date",
+  conflict_resolved: "conflicts resolved",
+  merged: "merged",
+  phase_released: "checking again",
 };
 
 export function History({ id, updatedAt }: { id: string; updatedAt: string }) {

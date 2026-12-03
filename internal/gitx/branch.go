@@ -145,3 +145,20 @@ func plural(n int, one, many string) string {
 	}
 	return many
 }
+
+// Push sends a ticket branch to the remote. It runs in the server's process with gh as the only
+// credential source, never in a worker's environment, which always blocks pushing. It is a plain
+// fast-forward push: a branch the remote has moved past is refused, not overwritten.
+func (m *Manager) Push(ctx context.Context, src, owner, repo, branch string) error {
+	_, err := m.gitNetwork(ctx, src, "push", "--no-verify", m.remote(owner, repo), "refs/heads/"+branch+":refs/heads/"+branch)
+	return err
+}
+
+// FetchBase fetches the latest base branch into a worktree and returns its commit, so a conflict
+// resolver can merge it without network access of its own.
+func (m *Manager) FetchBase(ctx context.Context, path, owner, repo, base string) (string, error) {
+	if _, err := m.gitNetwork(ctx, path, "fetch", "--no-tags", m.remote(owner, repo), "refs/heads/"+base); err != nil {
+		return "", err
+	}
+	return m.git(ctx, path, "rev-parse", "FETCH_HEAD^{commit}")
+}

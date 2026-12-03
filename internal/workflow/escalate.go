@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -137,4 +138,50 @@ func (e *Engine) CurrentRunning(ctx context.Context, ticketID, attemptID string)
 		WHERE t.id::text = $1 AND a.id::text = $2 AND a.status = 'running' AND t.workflow_status = 'in_progress')`,
 		ticketID, attemptID).Scan(&ok)
 	return ok, err
+}
+
+// Release puts a running attempt back to ready without counting it as an exit. The merge loop
+// uses it after a conflict is resolved or when the pull request's head moved, so it checks again.
+func (e *Engine) Release(ctx context.Context, ticketID, attemptID, why, source string) error {
+	return e.inTx(ctx, func(tx pgx.Tx) error {
+		_, _, p, a, done, err := current(ctx, tx, ticketID, attemptID, "succeeded", "failed", "cancelled")
+		if err != nil || done {
+			return err
+		}
+		if a.status != "running" {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'ready', started_at = NULL, run_id = NULL WHERE id::text = $1`, attemptID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET phase_status = 'ready', blocked_reason = $2, updated_at = now() WHERE id::text = $1`,
+			ticketID, why); err != nil {
+			return err
+		}
+		return tickets.Record(ctx, tx, ticketID, "phase_released", "", "", source, map[string]any{"phase": p.Key, "attemptId": attemptID, "reason": why})
+	})
+}
+
+// Signal stores a value under key in an attempt's signals: an inbound webhook, a callback, or a
+// conflict resolver count. It returns false when the attempt is not current.
+func (e *Engine) Signal(ctx context.Context, ticketID, attemptID, key string, value any) (bool, error) {
+	b, _ := json.Marshal(value)
+	tag, err := e.Pool.Exec(ctx, `UPDATE phase_attempts a SET signals = a.signals || jsonb_build_object($3::text, $4::jsonb)
+		FROM tickets t WHERE a.id::text = $2 AND t.id::text = $1 AND t.phase_attempt_id = a.id AND t.workflow_status = 'in_progress'
+			AND a.status IN ('ready', 'running', 'blocked')`, ticketID, attemptID, key, b)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// Note sets the reason shown on a ticket's current phase, when it changed. The gate and merge
+// checks use it to say what they are waiting for.
+func (e *Engine) Note(ctx context.Context, ticketID, attemptID, reason string) error {
+	_, err := e.Pool.Exec(ctx, `UPDATE tickets SET blocked_reason = $3 WHERE id::text = $1 AND phase_attempt_id::text = $2
+		AND blocked_reason IS DISTINCT FROM $3`, ticketID, attemptID, reason)
+	if err == nil {
+		_, err = e.Pool.Exec(ctx, `UPDATE phase_attempts SET checked_at = now() WHERE id::text = $1`, attemptID)
+	}
+	return err
 }

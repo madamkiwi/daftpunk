@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/madamkiwi/daftpunk/internal/api"
+	"github.com/madamkiwi/daftpunk/internal/dispatch"
 )
 
 func (h *handlers) GetDispatch(w http.ResponseWriter, r *http.Request) {
@@ -31,4 +32,15 @@ func (h *handlers) AnswerEscalation(w http.ResponseWriter, r *http.Request, id, 
 		return
 	}
 	h.step(w, r, id, func(ctx context.Context) error { return h.app.Engine.Answer(ctx, id, escalationID, body.Answer) })
+}
+
+func (h *handlers) GetAttemptHook(w http.ResponseWriter, r *http.Request, id, attemptID string) {
+	var n int
+	if err := h.app.Pool.QueryRow(r.Context(), `SELECT count(*) FROM phase_attempts WHERE id::text = $1 AND ticket_id::text = $2`,
+		attemptID, id).Scan(&n); err != nil || n == 0 {
+		writeError(w, http.StatusNotFound, "no such phase attempt on this ticket")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": h.app.Dispatcher.HookURL(attemptID),
+		"secret": dispatch.HookSecret(h.app.DispatcherKey, attemptID), "header": dispatch.SignatureHeader})
 }

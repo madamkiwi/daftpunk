@@ -234,9 +234,6 @@ func TestNothingRunsWithoutTheProjectSwitchOrWhilePaused(t *testing.T) {
 	if pass := en.dispatch(); pass.Started != 0 || pass.Skipped != "dispatch is paused" {
 		t.Fatalf("paused: %+v", pass)
 	}
-	if _, err := en.app.Settings.Patch(context.Background(), []byte(`{"dispatch":{"publish":true}}`)); err == nil {
-		t.Fatal("publishing cannot be turned on in this build")
-	}
 }
 
 // Design rule R4: read-only workers run in the default permission mode with a narrow tool list,
