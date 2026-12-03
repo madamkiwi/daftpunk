@@ -14,15 +14,19 @@ import (
 	"crypto/rand"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/madamkiwi/daftpunk/internal/config"
 	"github.com/madamkiwi/daftpunk/internal/db"
+	"github.com/madamkiwi/daftpunk/internal/ghcli"
+	"github.com/madamkiwi/daftpunk/internal/gitx"
 	"github.com/madamkiwi/daftpunk/internal/harness"
 	"github.com/madamkiwi/daftpunk/internal/progress"
 	"github.com/madamkiwi/daftpunk/internal/prompts"
+	"github.com/madamkiwi/daftpunk/internal/review"
 	"github.com/madamkiwi/daftpunk/internal/runs"
 	"github.com/madamkiwi/daftpunk/internal/settings"
 	"github.com/madamkiwi/daftpunk/internal/toolcheck"
@@ -50,6 +54,8 @@ type App struct {
 	Tracker  *progress.Tracker
 	Runs     *runs.Service
 	Harness  harness.Harness
+	GhCli    *ghcli.Client
+	Reviews  *review.Service
 	Gh       toolcheck.GhStatus
 	Claude   toolcheck.ClaudeStatus
 	Log      *slog.Logger
@@ -67,6 +73,16 @@ func (a *App) recoverers() []Recoverer {
 			n, err := a.Runs.Recover(ctx)
 			if n > 0 {
 				a.Log.Warn("marked interrupted runs", "count", n)
+			}
+			return err
+		}},
+		{"reviews", func(ctx context.Context, a *App) error {
+			unknown, requeued, err := review.Recover(ctx, a.Pool)
+			if unknown > 0 {
+				a.Log.Warn("reviews with an unknown submission outcome need attention", "count", unknown)
+			}
+			if requeued > 0 {
+				a.Log.Info("interrupted reviews queued again", "count", requeued)
 			}
 			return err
 		}},
@@ -181,11 +197,24 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 		}
 	}
 
+	// Code review. Its launch loop starts only when the caller calls a.Reviews.Start.
+	serverDir, _ := os.Getwd()
+	a.GhCli = &ghcli.Client{Bin: cfg.GhBin}
+	a.Reviews = review.New(review.Deps{
+		Pool: a.Pool, Gh: a.GhCli, Runs: a.Runs, Workers: a.Workers, Settings: a.Settings,
+		Prompts: a.Prompts, Gate: a.Gate, DataDir: cfg.DataDir, Log: log,
+		Git: &gitx.Manager{GitBin: cfg.GitBin, GhBin: cfg.GhBin, CodeRoot: cfg.CodeRoot, DataDir: cfg.DataDir,
+			ServerDir: serverDir},
+	})
+
 	ok = true
 	return a, nil
 }
 
 func (a *App) Close() {
+	if a.Reviews != nil {
+		a.Reviews.Stop()
+	}
 	if a.Redis != nil {
 		_ = a.Redis.Close()
 	}

@@ -14,33 +14,192 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for FindingDisposition.
+const (
+	FindingDispositionBody      FindingDisposition = "body"
+	FindingDispositionDuplicate FindingDisposition = "duplicate"
+	FindingDispositionInline    FindingDisposition = "inline"
+	FindingDispositionWithheld  FindingDisposition = "withheld"
+)
+
+// Valid indicates whether the value is a known member of the FindingDisposition enum.
+func (e FindingDisposition) Valid() bool {
+	switch e {
+	case FindingDispositionBody:
+		return true
+	case FindingDispositionDuplicate:
+		return true
+	case FindingDispositionInline:
+		return true
+	case FindingDispositionWithheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FindingSeverity.
+const (
+	P0 FindingSeverity = "P0"
+	P1 FindingSeverity = "P1"
+	P2 FindingSeverity = "P2"
+	P3 FindingSeverity = "P3"
+)
+
+// Valid indicates whether the value is a known member of the FindingSeverity enum.
+func (e FindingSeverity) Valid() bool {
+	switch e {
+	case P0:
+		return true
+	case P1:
+		return true
+	case P2:
+		return true
+	case P3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewPublishState.
+const (
+	ReviewPublishStateNone      ReviewPublishState = "none"
+	ReviewPublishStatePosting   ReviewPublishState = "posting"
+	ReviewPublishStatePublished ReviewPublishState = "published"
+	ReviewPublishStateRejected  ReviewPublishState = "rejected"
+	ReviewPublishStateUnknown   ReviewPublishState = "unknown"
+	ReviewPublishStateWithheld  ReviewPublishState = "withheld"
+)
+
+// Valid indicates whether the value is a known member of the ReviewPublishState enum.
+func (e ReviewPublishState) Valid() bool {
+	switch e {
+	case ReviewPublishStateNone:
+		return true
+	case ReviewPublishStatePosting:
+		return true
+	case ReviewPublishStatePublished:
+		return true
+	case ReviewPublishStateRejected:
+		return true
+	case ReviewPublishStateUnknown:
+		return true
+	case ReviewPublishStateWithheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewPublishedKind.
+const (
+	ReviewPublishedKindComment ReviewPublishedKind = "comment"
+	ReviewPublishedKindEmpty   ReviewPublishedKind = ""
+	ReviewPublishedKindReview  ReviewPublishedKind = "review"
+)
+
+// Valid indicates whether the value is a known member of the ReviewPublishedKind enum.
+func (e ReviewPublishedKind) Valid() bool {
+	switch e {
+	case ReviewPublishedKindComment:
+		return true
+	case ReviewPublishedKindEmpty:
+		return true
+	case ReviewPublishedKindReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewRecommendedVerdict.
+const (
+	ReviewRecommendedVerdictAPPROVE        ReviewRecommendedVerdict = "APPROVE"
+	ReviewRecommendedVerdictCOMMENT        ReviewRecommendedVerdict = "COMMENT"
+	ReviewRecommendedVerdictEmpty          ReviewRecommendedVerdict = ""
+	ReviewRecommendedVerdictREQUESTCHANGES ReviewRecommendedVerdict = "REQUEST_CHANGES"
+)
+
+// Valid indicates whether the value is a known member of the ReviewRecommendedVerdict enum.
+func (e ReviewRecommendedVerdict) Valid() bool {
+	switch e {
+	case ReviewRecommendedVerdictAPPROVE:
+		return true
+	case ReviewRecommendedVerdictCOMMENT:
+		return true
+	case ReviewRecommendedVerdictEmpty:
+		return true
+	case ReviewRecommendedVerdictREQUESTCHANGES:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewStatus.
+const (
+	ReviewStatusFailed         ReviewStatus = "failed"
+	ReviewStatusNeedsAttention ReviewStatus = "needs_attention"
+	ReviewStatusQueued         ReviewStatus = "queued"
+	ReviewStatusRunning        ReviewStatus = "running"
+	ReviewStatusSkipped        ReviewStatus = "skipped"
+	ReviewStatusStopped        ReviewStatus = "stopped"
+	ReviewStatusSucceeded      ReviewStatus = "succeeded"
+	ReviewStatusWaitingDraft   ReviewStatus = "waiting_draft"
+)
+
+// Valid indicates whether the value is a known member of the ReviewStatus enum.
+func (e ReviewStatus) Valid() bool {
+	switch e {
+	case ReviewStatusFailed:
+		return true
+	case ReviewStatusNeedsAttention:
+		return true
+	case ReviewStatusQueued:
+		return true
+	case ReviewStatusRunning:
+		return true
+	case ReviewStatusSkipped:
+		return true
+	case ReviewStatusStopped:
+		return true
+	case ReviewStatusSucceeded:
+		return true
+	case ReviewStatusWaitingDraft:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunStatus.
 const (
-	Cancelled        RunStatus = "cancelled"
-	Failed           RunStatus = "failed"
-	Interrupted      RunStatus = "interrupted"
-	Queued           RunStatus = "queued"
-	Running          RunStatus = "running"
-	Succeeded        RunStatus = "succeeded"
-	WaitingPlanLimit RunStatus = "waiting_plan_limit"
+	RunStatusCancelled        RunStatus = "cancelled"
+	RunStatusFailed           RunStatus = "failed"
+	RunStatusInterrupted      RunStatus = "interrupted"
+	RunStatusQueued           RunStatus = "queued"
+	RunStatusRunning          RunStatus = "running"
+	RunStatusSucceeded        RunStatus = "succeeded"
+	RunStatusWaitingPlanLimit RunStatus = "waiting_plan_limit"
 )
 
 // Valid indicates whether the value is a known member of the RunStatus enum.
 func (e RunStatus) Valid() bool {
 	switch e {
-	case Cancelled:
+	case RunStatusCancelled:
 		return true
-	case Failed:
+	case RunStatusFailed:
 		return true
-	case Interrupted:
+	case RunStatusInterrupted:
 		return true
-	case Queued:
+	case RunStatusQueued:
 		return true
-	case Running:
+	case RunStatusRunning:
 		return true
-	case Succeeded:
+	case RunStatusSucceeded:
 		return true
-	case WaitingPlanLimit:
+	case RunStatusWaitingPlanLimit:
 		return true
 	default:
 		return false
@@ -142,6 +301,26 @@ type Error struct {
 	Problems *[]string `json:"problems,omitempty"`
 }
 
+// Finding defines model for Finding.
+type Finding struct {
+	Body string `json:"body"`
+
+	// Disposition withheld means not posted (dry run, publishing off, or below the posting policy).
+	Disposition FindingDisposition `json:"disposition"`
+	Id          string             `json:"id"`
+	Line        int                `json:"line"`
+	Path        string             `json:"path"`
+	Posted      bool               `json:"posted"`
+	Severity    FindingSeverity    `json:"severity"`
+	Title       string             `json:"title"`
+}
+
+// FindingDisposition withheld means not posted (dry run, publishing off, or below the posting policy).
+type FindingDisposition string
+
+// FindingSeverity defines model for Finding.Severity.
+type FindingSeverity string
+
 // GhStatus defines model for GhStatus.
 type GhStatus struct {
 	CheckedAt     *time.Time `json:"checkedAt,omitempty"`
@@ -162,6 +341,58 @@ type Prompt struct {
 	Title      string     `json:"title"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
 }
+
+// Review defines model for Review.
+type Review struct {
+	Attempts *int `json:"attempts,omitempty"`
+
+	// Blocked True while a manual stop blocks automatic reviews of this pull request.
+	Blocked       *bool              `json:"blocked,omitempty"`
+	CreatedAt     time.Time          `json:"createdAt"`
+	DryRun        bool               `json:"dryRun"`
+	Error         *string            `json:"error,omitempty"`
+	Findings      []Finding          `json:"findings"`
+	FinishedAt    *time.Time         `json:"finishedAt,omitempty"`
+	HeadSha       *string            `json:"headSha,omitempty"`
+	Id            string             `json:"id"`
+	NextAttemptAt *time.Time         `json:"nextAttemptAt,omitempty"`
+	PrAuthor      *string            `json:"prAuthor,omitempty"`
+	PrNumber      int                `json:"prNumber"`
+	PrTitle       *string            `json:"prTitle,omitempty"`
+	PrUrl         string             `json:"prUrl"`
+	Priority      *bool              `json:"priority,omitempty"`
+	PublishState  ReviewPublishState `json:"publishState"`
+	Published     struct {
+		Commit *string              `json:"commit,omitempty"`
+		Id     *int64               `json:"id,omitempty"`
+		Kind   *ReviewPublishedKind `json:"kind,omitempty"`
+		State  *string              `json:"state,omitempty"`
+		Url    *string              `json:"url,omitempty"`
+	} `json:"published"`
+
+	// RecommendedVerdict What the findings recommend. Compare with published, which is what GitHub confirmed.
+	RecommendedVerdict *ReviewRecommendedVerdict `json:"recommendedVerdict,omitempty"`
+	RepoName           string                    `json:"repoName"`
+	RepoOwner          string                    `json:"repoOwner"`
+	RunId              *string                   `json:"runId,omitempty"`
+	Source             *string                   `json:"source,omitempty"`
+	StartedAt          *time.Time                `json:"startedAt,omitempty"`
+	Status             ReviewStatus              `json:"status"`
+	Summary            *string                   `json:"summary,omitempty"`
+	WorkerId           *string                   `json:"workerId,omitempty"`
+}
+
+// ReviewPublishState defines model for Review.PublishState.
+type ReviewPublishState string
+
+// ReviewPublishedKind defines model for Review.Published.Kind.
+type ReviewPublishedKind string
+
+// ReviewRecommendedVerdict What the findings recommend. Compare with published, which is what GitHub confirmed.
+type ReviewRecommendedVerdict string
+
+// ReviewStatus defines model for Review.Status.
+type ReviewStatus string
 
 // Run defines model for Run.
 type Run struct {
@@ -227,9 +458,24 @@ type Settings struct {
 		StrictMcp              *bool   `json:"strictMcp,omitempty"`
 	} `json:"harness,omitempty"`
 	Review *struct {
-		Concurrency *int    `json:"concurrency,omitempty"`
-		Publish     *bool   `json:"publish,omitempty"`
-		WorkerId    *string `json:"workerId,omitempty"`
+		Concurrency *int `json:"concurrency,omitempty"`
+
+		// Paused Blocks every review launch.
+		Paused *bool `json:"paused,omitempty"`
+
+		// PinReviewedCommit Post against the reviewed commit if the head moves.
+		PinReviewedCommit *bool `json:"pinReviewedCommit,omitempty"`
+
+		// PostOnlyBlocking Post only P0 and P1 findings.
+		PostOnlyBlocking *bool `json:"postOnlyBlocking,omitempty"`
+
+		// Publish Global switch; while false nothing is posted.
+		Publish *bool `json:"publish,omitempty"`
+
+		// SilentApprove Post approvals with no text.
+		SilentApprove            *bool   `json:"silentApprove,omitempty"`
+		SkipApprovedOnNewCommits *bool   `json:"skipApprovedOnNewCommits,omitempty"`
+		WorkerId                 *string `json:"workerId,omitempty"`
 	} `json:"review,omitempty"`
 	TaskAssignments *map[string]string `json:"taskAssignments,omitempty"`
 }
@@ -336,6 +582,23 @@ type OverridePromptJSONBody struct {
 	Body string `json:"body"`
 }
 
+// ListReviewsParams defines parameters for ListReviews.
+type ListReviewsParams struct {
+	Status *string `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateReviewsJSONBody defines parameters for CreateReviews.
+type CreateReviewsJSONBody struct {
+	DryRun *bool    `json:"dryRun,omitempty"`
+	Links  []string `json:"links"`
+}
+
+// RerunReviewJSONBody defines parameters for RerunReview.
+type RerunReviewJSONBody struct {
+	DryRun *bool `json:"dryRun,omitempty"`
+}
+
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -346,6 +609,12 @@ type PatchSettingsJSONBody map[string]interface{}
 
 // OverridePromptJSONRequestBody defines body for OverridePrompt for application/json ContentType.
 type OverridePromptJSONRequestBody OverridePromptJSONBody
+
+// CreateReviewsJSONRequestBody defines body for CreateReviews for application/json ContentType.
+type CreateReviewsJSONRequestBody CreateReviewsJSONBody
+
+// RerunReviewJSONRequestBody defines body for RerunReview for application/json ContentType.
+type RerunReviewJSONRequestBody RerunReviewJSONBody
 
 // PatchSettingsJSONRequestBody defines body for PatchSettings for application/json ContentType.
 type PatchSettingsJSONRequestBody PatchSettingsJSONBody
@@ -367,6 +636,27 @@ type ServerInterface interface {
 
 	// (PUT /prompts/{key})
 	OverridePrompt(w http.ResponseWriter, r *http.Request, key string)
+
+	// (GET /reviews)
+	ListReviews(w http.ResponseWriter, r *http.Request, params ListReviewsParams)
+	// CreateReviews Queue reviews of pasted pull request links
+	// (POST /reviews)
+	CreateReviews(w http.ResponseWriter, r *http.Request)
+
+	// (GET /reviews/{reviewId})
+	GetReview(w http.ResponseWriter, r *http.Request, reviewId string)
+	// PrioritizeReview Let a queued review jump the queue (at most one reviewer above capacity)
+	// (POST /reviews/{reviewId}/prioritize)
+	PrioritizeReview(w http.ResponseWriter, r *http.Request, reviewId string)
+	// RerunReview Queue a fresh review of the same pull request
+	// (POST /reviews/{reviewId}/rerun)
+	RerunReview(w http.ResponseWriter, r *http.Request, reviewId string)
+	// ResumeReview Lift the block on the pull request and queue a stopped review again
+	// (POST /reviews/{reviewId}/resume)
+	ResumeReview(w http.ResponseWriter, r *http.Request, reviewId string)
+	// StopReview Stop a review, cancel its retries, and block automatic reviews of the pull request
+	// (POST /reviews/{reviewId}/stop)
+	StopReview(w http.ResponseWriter, r *http.Request, reviewId string)
 
 	// (GET /runs)
 	ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams)
@@ -465,6 +755,196 @@ func (siw *ServerInterfaceWrapper) OverridePrompt(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OverridePrompt(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListReviews operation middleware
+func (siw *ServerInterfaceWrapper) ListReviews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReviewsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReviews(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateReviews operation middleware
+func (siw *ServerInterfaceWrapper) CreateReviews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateReviews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReview operation middleware
+func (siw *ServerInterfaceWrapper) GetReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reviewId" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reviewId", r.PathValue("reviewId"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reviewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReview(w, r, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrioritizeReview operation middleware
+func (siw *ServerInterfaceWrapper) PrioritizeReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reviewId" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reviewId", r.PathValue("reviewId"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reviewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrioritizeReview(w, r, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RerunReview operation middleware
+func (siw *ServerInterfaceWrapper) RerunReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reviewId" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reviewId", r.PathValue("reviewId"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reviewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RerunReview(w, r, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeReview operation middleware
+func (siw *ServerInterfaceWrapper) ResumeReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reviewId" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reviewId", r.PathValue("reviewId"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reviewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeReview(w, r, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopReview operation middleware
+func (siw *ServerInterfaceWrapper) StopReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reviewId" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reviewId", r.PathValue("reviewId"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reviewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopReview(w, r, reviewId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -814,6 +1294,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/prompts/{key}", wrapper.OverridePrompt)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runs", wrapper.ListRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runs/{runId}", wrapper.GetRun)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/reviews", wrapper.ListReviews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews", wrapper.CreateReviews)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/reviews/{reviewId}", wrapper.GetReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/stop", wrapper.StopReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/resume", wrapper.ResumeReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/prioritize", wrapper.PrioritizeReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/rerun", wrapper.RerunReview)
 
 	return m
 }

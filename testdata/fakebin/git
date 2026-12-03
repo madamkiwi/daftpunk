@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Fake git for tests: only the subcommands the worktree manager uses.
+#   FAKE_GIT_REMOTE   origin address reported by `remote get-url origin` (unset: no origin)
+#   FAKE_GIT_LOG      file to append every invocation to (optional)
+# A worktree reports changes from `status --porcelain` when it contains a file named .dirty.
+set -euo pipefail
+[[ -n "${FAKE_GIT_LOG:-}" ]] && printf '%s\n' "$*" >> "$FAKE_GIT_LOG"
+
+dir="."
+if [[ "${1:-}" == "-C" ]]; then dir="$2"; shift 2; fi
+
+case "${1:-} ${2:-}" in
+  "remote get-url")
+    if [[ -n "${FAKE_GIT_REMOTE:-}" ]]; then echo "$FAKE_GIT_REMOTE"; exit 0; fi
+    echo "error: No such remote 'origin'" >&2; exit 2 ;;
+  "fetch "*) exit 0 ;;
+  "cat-file "*) exit 0 ;;
+  "worktree add")
+    # worktree add --detach <path> <commit>
+    mkdir -p "$4"; echo "$5" > "$4/.fake-head"; exit 0 ;;
+  "worktree remove") rm -rf "$3"; exit 0 ;;
+  "status --porcelain")
+    if [[ -f "$dir/.dirty" ]]; then echo " M .dirty"; fi
+    exit 0 ;;
+esac
+echo "fake git: unhandled: $*" >&2
+exit 64
