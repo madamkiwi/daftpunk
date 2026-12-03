@@ -147,8 +147,21 @@ Before building a later stage, read its section in `docs/design-rules.md`.
    - Signed hooks arrive at `/hooks/attempts/<attempt>`, signed with HMAC-SHA256 under a secret
      that works for that attempt only; the ticket page shows the address and secret.
 
-The command center, outbound sync (filing issues, moving Status, closing), and reports (stage 9)
-come next.
+9. **Outbound sync** (first part of stage 9): filing new tickets.
+   - Create a ticket in daftpunk with New ticket on the Tickets page. It stays local until you
+     turn on `github.fileIssues` (Settings, GitHub Projects), then it is filed as an issue in its
+     repository, with an Abstract, Components, Before, and After body, and added to the project,
+     under your GitHub name.
+   - Filing is safe to repeat: an issue already carrying the ticket's hidden marker is found
+     instead of filed again, and adding to a project that already has the issue is a no-op.
+     GitHub's explicit "temporary conflict, try again" answer is retried a few times; any other
+     refusal or unknown outcome is shown on the ticket and waits for your Retry.
+   - The filed issue keeps the same ticket. A ticket filed in the last ten minutes is not marked
+     removed just because GitHub's project listing has not caught up yet.
+   - Moving the Status field, commenting on submissions, closing issues, and writing dependencies
+     are not built; each would get its own switch.
+
+The command center (stage 9b) and reports (stage 9c) come next.
 
 ## Requirements
 

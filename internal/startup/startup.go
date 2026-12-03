@@ -266,7 +266,7 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	a.Hooks = &dispatch.Hooks{Pool: a.Pool, Engine: a.Engine, Key: key, Kick: a.Dispatcher.Kick}
 
 	// GitHub Projects sync, read-only. It starts with the other background work.
-	a.Sync = &ghsync.Service{Pool: a.Pool, Gh: a.GhCli, Settings: a.Settings, Log: log}
+	a.Sync = &ghsync.Service{Pool: a.Pool, Gh: a.GhCli, Out: a.GhCli, Settings: a.Settings, Log: log}
 
 	ok = true
 	return a, nil

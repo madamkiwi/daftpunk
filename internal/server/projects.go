@@ -117,3 +117,46 @@ func (h *handlers) GetTicket(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	writeJSON(w, http.StatusOK, t)
 }
+
+func (h *handlers) CreateTicket(w http.ResponseWriter, r *http.Request, projectID string) {
+	var b api.NewTicket
+	if !decode(w, r, &b) {
+		return
+	}
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	in := ghsync.NewTicket{ProjectID: projectID, Repo: str(b.Repo), Title: b.Title, Objective: str(b.Objective),
+		Context: str(b.Context), Before: str(b.Before), After: str(b.After), SuccessCriteria: str(b.SuccessCriteria),
+		AcceptanceTest: str(b.AcceptanceTest), Type: str(b.Type)}
+	if b.Priority != nil {
+		in.Priority = string(*b.Priority)
+	}
+	id, err := h.app.Sync.CreateTicket(r.Context(), in)
+	if err != nil {
+		failSync(w, err)
+		return
+	}
+	t, err := h.app.Sync.GetTicket(r.Context(), id)
+	if err != nil {
+		failSync(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
+func (h *handlers) RetryFiling(w http.ResponseWriter, r *http.Request, id string) {
+	if err := h.app.Sync.RetryFiling(r.Context(), id); err != nil {
+		failSync(w, err)
+		return
+	}
+	t, err := h.app.Sync.GetTicket(r.Context(), id)
+	if err != nil {
+		failSync(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}

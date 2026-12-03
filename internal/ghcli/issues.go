@@ -1,0 +1,111 @@
+package ghcli
+
+// Outbound writes for tickets created in daftpunk: filing an issue and adding it to a project.
+// Like every write, each reports success, Rejected (a 4xx; nothing was written), or an error
+// whose outcome is unknown.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Issue is the part of a created or listed issue the outbound sync needs.
+type Issue struct {
+	Number  int    `json:"number"`
+	NodeID  string `json:"node_id"`
+	HTMLURL string `json:"html_url"`
+	Body    string `json:"body"`
+	State   string `json:"state"`
+}
+
+// CreateIssue files an issue.
+func (c *Client) CreateIssue(ctx context.Context, owner, repo, title, body string) (*Issue, error) {
+	var is Issue
+	err := c.send(ctx, "POST", fmt.Sprintf("repos/%s/%s/issues", owner, repo), map[string]any{"title": title, "body": body}, &is)
+	return &is, err
+}
+
+// FindIssueByMarker looks through the most recent issues the operator opened in owner/repo for one
+// whose body contains marker. Filing checks it first, so a retry after an unknown outcome never
+// opens a second issue. It lists issues directly rather than searching, because search lags.
+func (c *Client) FindIssueByMarker(ctx context.Context, owner, repo, creator, marker string) (*Issue, error) {
+	var list []Issue
+	path := fmt.Sprintf("repos/%s/%s/issues?state=all&sort=created&direction=desc&per_page=100&creator=%s",
+		owner, repo, url.QueryEscape(creator))
+	if err := c.send(ctx, "GET", path, nil, &list); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if strings.Contains(list[i].Body, marker) {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// mutate runs one GraphQL mutation. Writes go through here so the read-only query helper never
+// sends one.
+func (c *Client) mutate(ctx context.Context, m string, vars map[string]string, into any) error {
+	args := []string{"api", "graphql", "-f", "query=" + m}
+	for k, v := range vars {
+		args = append(args, "-f", k+"="+v)
+	}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return err
+	}
+	var env struct {
+		Data   json.RawMessage `json:"data"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(out, &env); err != nil {
+		return fmt.Errorf("decode GraphQL answer: %w", err)
+	}
+	if len(env.Errors) > 0 {
+		// GraphQL answers 200 even when it refuses; a refusal changed nothing.
+		return &Error{Args: []string{"api", "graphql"}, Status: 422, Stderr: env.Errors[0].Message, Err: fmt.Errorf("GraphQL refused")}
+	}
+	return json.Unmarshal(env.Data, into)
+}
+
+// AddToProject adds an issue to a project and returns the project item's ID. GitHub returns the
+// existing item when the issue is already on the project, so repeating it is safe. GitHub
+// sometimes answers a fresh issue with a "temporary conflict, please try again"; that answer is
+// retried a few times with short pauses, and every other failure is returned as it is.
+func (c *Client) AddToProject(ctx context.Context, projectID, contentID string) (string, error) {
+	var err error
+	for attempt, wait := 0, time.Second; attempt < 4; attempt, wait = attempt+1, wait*2 {
+		var d struct {
+			Add struct {
+				Item struct {
+					ID string `json:"id"`
+				} `json:"item"`
+			} `json:"addProjectV2ItemById"`
+		}
+		err = c.mutate(ctx, `mutation($project: ID!, $content: ID!) {
+  addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } } }`,
+			map[string]string{"project": projectID, "content": contentID}, &d)
+		if err == nil || !temporary(err) {
+			return d.Add.Item.ID, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	return "", err
+}
+
+// temporary reports GitHub's explicit "try again" answers.
+func temporary(err error) bool {
+	m := strings.ToLower(err.Error())
+	return strings.Contains(m, "temporary conflict") || strings.Contains(m, "please try again")
+}

@@ -50,7 +50,7 @@ func (h *handlers) UpdateTicketFields(w http.ResponseWriter, r *http.Request, id
 	h.step(w, r, id, func(ctx context.Context) error {
 		return h.app.TicketStore.UpdateFields(ctx, id, tickets.FieldsPatch{Objective: body.Objective,
 			SuccessCriteria: body.SuccessCriteria, AcceptanceTest: body.AcceptanceTest, Context: body.Context,
-			WorkStreamID: body.WorkStreamId})
+			Before: body.Before, After: body.After, WorkStreamID: body.WorkStreamId})
 	})
 }
 

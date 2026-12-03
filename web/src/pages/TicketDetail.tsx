@@ -4,7 +4,7 @@ import { api, unwrap, type Dependency } from "../api/client";
 import { Badge } from "../components/Badge";
 import { Ago } from "../components/Refs";
 import { IssueRef, TicketTitle } from "./Tickets";
-import { Contract, History, Questions, WorkflowPanel } from "./TicketWorkflow";
+import { Contract, Filing, History, Questions, WorkflowPanel } from "./TicketWorkflow";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -91,6 +91,7 @@ export function TicketDetailPage() {
         ))}
       </div>
 
+      <Filing t={t} />
       <WorkflowPanel t={t} />
       <Questions t={t} />
 
@@ -111,7 +112,7 @@ export function TicketDetailPage() {
         )}
       </div>
 
-      {t.kind === "issue" && <Contract t={t} />}
+      {t.kind !== "draft" && <Contract t={t} />}
       <History id={t.id} updatedAt={t.updatedAt} />
     </div>
   );

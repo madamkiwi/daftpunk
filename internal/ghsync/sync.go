@@ -38,8 +38,10 @@ type Reader interface {
 }
 
 type Service struct {
-	Pool     *pgxpool.Pool
-	Gh       Reader
+	Pool *pgxpool.Pool
+	Gh   Reader
+	// Out files local tickets as issues when github.fileIssues is on. Nil means no writes.
+	Out      Writer
 	Settings *settings.Store
 	Log      *slog.Logger
 
@@ -151,6 +153,8 @@ type PassResult struct {
 	Projects int `json:"projects"`
 	Failed   int `json:"failed"`
 	Changed  int `json:"changed"`
+	// Filed counts local tickets filed as issues on this pass.
+	Filed int `json:"filed"`
 }
 
 // RunOnce syncs every followed project and marks the rest as no longer followed. One project
@@ -191,6 +195,11 @@ func (s *Service) RunOnce(ctx context.Context) (PassResult, error) {
 		s.mu.Lock()
 		s.state[refKey(r.Owner, r.Number)] = st
 		s.mu.Unlock()
+	}
+	filed, err := s.FilePending(ctx)
+	res.Filed = filed
+	if err != nil {
+		s.log().Warn("filing tickets as issues failed", "error", err)
 	}
 	return res, nil
 }
@@ -414,9 +423,11 @@ func (s *Service) SyncProject(ctx context.Context, owner string, number int) (in
 		}
 	}
 
-	// Items that left the project keep their ticket, marked as removed.
+	// Items that left the project keep their ticket, marked as removed. A ticket filed in the last
+	// ten minutes is left alone: GitHub's project listing can lag behind a new item.
 	tag, err := tx.Exec(ctx, `UPDATE tickets SET removed_at = now(), updated_at = now()
-		WHERE project_id = $1 AND removed_at IS NULL AND NOT (item_id = ANY($2))`, projectID, seen)
+		WHERE project_id = $1 AND removed_at IS NULL AND kind <> 'local' AND NOT (item_id = ANY($2))
+			AND (filed_at IS NULL OR filed_at < now() - interval '10 minutes')`, projectID, seen)
 	if err != nil {
 		return 0, err
 	}

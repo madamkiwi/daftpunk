@@ -57,6 +57,9 @@ type GitHubSettings struct {
 	Projects []ProjectRef `json:"projects"`
 	// PollSeconds is how often followed projects are read.
 	PollSeconds int `json:"pollSeconds"`
+	// FileIssues files tickets created in daftpunk as issues in their repository and adds them
+	// to the project, under the operator's name. Off by default.
+	FileIssues bool `json:"fileIssues"`
 }
 
 // ProjectRef names a GitHub Project by its owner (an organisation or user login) and number.

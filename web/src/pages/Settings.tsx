@@ -273,6 +273,25 @@ function ProjectCard({ p, f, error }: { p: Project; f: ReturnType<typeof useFoll
   );
 }
 
+// FileIssuesSwitch turns on filing tickets created in daftpunk as issues. Off by default.
+function FileIssuesSwitch() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const on = !!settings.data?.settings?.github?.fileIssues;
+  const save = useMutation({
+    mutationFn: (fileIssues: boolean) => unwrap(api.PATCH("/settings", { body: { github: { fileIssues } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-white/75"
+      title="File tickets created in daftpunk as issues in their repository and add them to the project, under your GitHub name.">
+      <input type="checkbox" checked={on} onChange={(e) => save.mutate(e.target.checked)} className="accent-[#3ef08f]" />
+      File new tickets as issues
+      {on && <span className="text-[11px] text-amber-200/80">writes to GitHub under your name</span>}
+    </label>
+  );
+}
+
 function GitHubProjects() {
   const qc = useQueryClient();
   const f = useFollowed();
@@ -295,8 +314,9 @@ function GitHubProjects() {
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-[14px] font-semibold text-white/90">GitHub Projects</h2>
         <span className="text-[12px] text-white/40">
-          Followed projects are read every minute. Their issues become tickets. Nothing is written to GitHub.
+          Followed projects are read every minute. Their issues become tickets. Nothing is written to GitHub unless you turn filing on.
         </span>
+        <FileIssuesSwitch />
         <button className="btn ml-auto" disabled={run.isPending || f.followed.length === 0} onClick={() => run.mutate()}>
           {run.isPending ? "Reading…" : "Sync now"}
         </button>

@@ -4,9 +4,13 @@ import { Link } from "react-router-dom";
 import { api, ticketStates, unwrap, type Ticket } from "../api/client";
 import { Badge, Hint } from "../components/Badge";
 import { Ago } from "../components/Refs";
+import { NewTicketForm } from "./NewTicket";
 
 // IssueRef shows owner/repo#number as a link to the issue, or a draft marker for a draft item.
 export function IssueRef({ t }: { t: Pick<Ticket, "kind" | "repoOwner" | "repoName" | "issueNumber" | "url"> }) {
+  if (t.kind === "local") {
+    return <Badge value="not filed yet" meaning="waiting" title="Created in daftpunk. It is filed as an issue when filing is on in settings." />;
+  }
   if (t.kind === "draft" || t.issueNumber == null) {
     return <Badge value="draft item" meaning="neutral" title="A draft item on the project. It has no issue yet and is never dispatched." />;
   }
@@ -42,6 +46,7 @@ export function TicketsPage() {
   const [state, setState] = useState("");
   const [kind, setKind] = useState("");
   const [q, setQ] = useState("");
+  const [creating, setCreating] = useState(false);
   const projects = useQuery({ queryKey: ["projects", "list"], queryFn: () => unwrap(api.GET("/projects")) });
   const tickets = useQuery({
     queryKey: ["tickets", "list", projectId, state, kind, q],
@@ -52,7 +57,7 @@ export function TicketsPage() {
             query: {
               ...(projectId ? { projectId } : {}),
               ...(state ? { state: state as Ticket["state"] } : {}),
-              ...(kind ? { kind: kind as "issue" | "draft" } : {}),
+              ...(kind ? { kind: kind as "issue" | "draft" | "local" } : {}),
               ...(q.trim() ? { q: q.trim() } : {}),
             },
           },
@@ -65,10 +70,14 @@ export function TicketsPage() {
     <div className="space-y-4">
       <div className="flex items-baseline justify-between">
         <h1 className="text-[16px] font-semibold text-white/90">Tickets</h1>
-        <span className="text-[12px] text-white/40">
-          {tickets.data ? `${tickets.data.length} shown` : ""} · read from GitHub, nothing is written back yet
+        <span className="flex items-center gap-2 text-[12px] text-white/40">
+          {tickets.data ? `${tickets.data.length} shown` : ""}
+          {!creating && projects.data && projects.data.length > 0 && (
+            <button className="btn" onClick={() => setCreating(true)}>New ticket</button>
+          )}
         </span>
       </div>
+      {creating && <NewTicketForm onDone={() => setCreating(false)} />}
 
       {none && (
         <div className="panel p-4 text-[13px] text-white/60">
@@ -111,6 +120,9 @@ export function TicketsPage() {
               </Pill>
               <Pill on={kind === "draft"} onClick={() => setKind("draft")}>
                 draft items
+              </Pill>
+              <Pill on={kind === "local"} onClick={() => setKind("local")}>
+                not filed
               </Pill>
             </div>
           </div>
