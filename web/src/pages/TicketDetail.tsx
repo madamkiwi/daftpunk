@@ -4,6 +4,7 @@ import { api, unwrap, type Dependency } from "../api/client";
 import { Badge } from "../components/Badge";
 import { Ago } from "../components/Refs";
 import { IssueRef, TicketTitle } from "./Tickets";
+import { Contract, History, WorkflowPanel } from "./TicketWorkflow";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -90,6 +91,8 @@ export function TicketDetailPage() {
         ))}
       </div>
 
+      <WorkflowPanel t={t} />
+
       <div className="grid gap-3 md:grid-cols-2">
         <DepList title="Blocked by" deps={t.blockedBy} empty="Not blocked by any issue on GitHub." />
         <DepList title="Blocks" deps={t.blocks} empty="Blocks no ticket here." />
@@ -106,6 +109,9 @@ export function TicketDetailPage() {
           <p className="text-[12px] text-white/35">No body.</p>
         )}
       </div>
+
+      {t.kind === "issue" && <Contract t={t} />}
+      <History id={t.id} updatedAt={t.updatedAt} />
     </div>
   );
 }

@@ -441,3 +441,22 @@ func TestSyncWritesNothingToGitHub(t *testing.T) {
 		}
 	}
 }
+
+// Design rule R6 through the sync: an issue closed on GitHub closes its ticket through the state
+// machine, recording one closed event, and a later read with the same value records nothing more.
+func TestClosedOnGitHubEmitsOneClosedEvent(t *testing.T) {
+	app, svc, fr := setup(t)
+	ctx := context.Background()
+	pass(t, svc)
+	fr.edit(func(p *ghcli.Project) { p.Items[0].State = "CLOSED" })
+	pass(t, svc)
+	pass(t, svc)
+	var closed, imported int
+	if err := app.Pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE e.kind = 'closed'), count(*) FILTER (WHERE e.kind = 'imported')
+		FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id WHERE t.item_id = 'item1'`).Scan(&closed, &imported); err != nil {
+		t.Fatal(err)
+	}
+	if closed != 1 || imported != 1 {
+		t.Fatalf("events: %d closed, %d imported", closed, imported)
+	}
+}

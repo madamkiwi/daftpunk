@@ -15,6 +15,10 @@ export type TicketDetail = components["schemas"]["TicketDetail"];
 export type TicketState = components["schemas"]["TicketState"];
 export type Dependency = components["schemas"]["Dependency"];
 export type ProjectRef = components["schemas"]["ProjectRef"];
+export type Workflow = components["schemas"]["Workflow"];
+export type Phase = components["schemas"]["Phase"];
+export type PhaseView = components["schemas"]["PhaseView"];
+export type TicketEvent = components["schemas"]["TicketEvent"];
 
 export const ticketStates: TicketState[] = [
   "draft",

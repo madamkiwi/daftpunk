@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/madamkiwi/daftpunk/internal/tickets"
 )
 
 // StatusOption is one Status field option with the ticket state it maps to.
@@ -217,7 +219,8 @@ func (s *Service) UpdateProject(ctx context.Context, id string, patch ProjectPat
 			return Project{}, err
 		}
 		for _, c := range changes {
-			if _, err := tx.Exec(ctx, `UPDATE tickets SET state = $2, updated_at = now() WHERE id::text = $1`, c.id, c.state); err != nil {
+			if _, err := tickets.Transition(ctx, tx, c.id, c.state, tickets.SourceOperator,
+				map[string]any{"reason": "state mapping corrected"}); err != nil {
 				return Project{}, err
 			}
 		}
@@ -290,12 +293,29 @@ type Ticket struct {
 	BlockedByOpen   int               `json:"blockedByOpen"`
 	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
 	UpdatedAt       time.Time         `json:"updatedAt"`
+
+	// The ticket's contract, kept locally.
+	Objective       string  `json:"objective"`
+	SuccessCriteria string  `json:"successCriteria"`
+	AcceptanceTest  string  `json:"acceptanceTest"`
+	Context         string  `json:"context"`
+	WorkStreamID    *string `json:"workStreamId"`
+
+	// Where the ticket is in its workflow.
+	WorkflowName   string     `json:"workflowName"`
+	WorkflowStatus string     `json:"workflowStatus"`
+	CurrentPhase   string     `json:"currentPhase"`
+	PhaseStatus    string     `json:"phaseStatus"`
+	PhaseAttemptID *string    `json:"phaseAttemptId"`
+	BlockedReason  string     `json:"blockedReason"`
+	StartedAt      *time.Time `json:"startedAt"`
 }
 
-// TicketDetail adds the body and both directions of the dependency graph.
+// TicketDetail adds the body, phase outputs, and both directions of the dependency graph.
 type TicketDetail struct {
 	Ticket
-	Body      string       `json:"body"`
+	Body      string         `json:"body"`
+	Outputs   map[string]any `json:"outputs"`
 	BlockedBy []Dependency `json:"blockedBy"`
 	Blocks    []Dependency `json:"blocks"`
 }
@@ -304,14 +324,20 @@ const ticketCols = `t.id::text, t.project_id::text, p.title, t.kind, t.repo_owne
 	t.issue_state, t.state_reason, t.status_option, t.state, t.priority, t.type, t.assignees, t.labels, t.fields,
 	t.parent_ref, t.archived, t.removed_at IS NOT NULL,
 	(SELECT count(*) FROM ticket_dependencies d WHERE d.ticket_id = t.id AND d.blocker_state <> 'closed'),
-	t.github_updated_at, t.updated_at`
+	t.github_updated_at, t.updated_at, t.objective, t.success_criteria, t.acceptance_test, t.context,
+	t.work_stream_id::text, coalesce((SELECT w.name FROM workflow_versions v JOIN workflows w ON w.id = v.workflow_id
+		WHERE v.id = t.workflow_version_id), ''), t.workflow_status, t.current_phase, t.phase_status,
+	t.phase_attempt_id::text, t.blocked_reason, t.started_at`
 
-func scanTicket(row pgx.Row) (Ticket, error) {
+func scanTicket(row pgx.Row, extra ...any) (Ticket, error) {
 	var t Ticket
 	var fields []byte
-	err := row.Scan(&t.ID, &t.ProjectID, &t.ProjectTitle, &t.Kind, &t.RepoOwner, &t.RepoName, &t.IssueNumber, &t.URL,
+	dest := []any{&t.ID, &t.ProjectID, &t.ProjectTitle, &t.Kind, &t.RepoOwner, &t.RepoName, &t.IssueNumber, &t.URL,
 		&t.Title, &t.IssueState, &t.StateReason, &t.StatusOption, &t.State, &t.Priority, &t.Type, &t.Assignees,
-		&t.Labels, &fields, &t.ParentRef, &t.Archived, &t.Removed, &t.BlockedByOpen, &t.GithubUpdatedAt, &t.UpdatedAt)
+		&t.Labels, &fields, &t.ParentRef, &t.Archived, &t.Removed, &t.BlockedByOpen, &t.GithubUpdatedAt, &t.UpdatedAt,
+		&t.Objective, &t.SuccessCriteria, &t.AcceptanceTest, &t.Context, &t.WorkStreamID, &t.WorkflowName,
+		&t.WorkflowStatus, &t.CurrentPhase, &t.PhaseStatus, &t.PhaseAttemptID, &t.BlockedReason, &t.StartedAt}
+	err := row.Scan(append(dest, extra...)...)
 	t.Fields = map[string]string{}
 	_ = json.Unmarshal(fields, &t.Fields)
 	return t, err
@@ -365,21 +391,19 @@ func (s *Service) ListTickets(ctx context.Context, f TicketFilter) ([]Ticket, er
 
 func (s *Service) GetTicket(ctx context.Context, id string) (TicketDetail, error) {
 	var d TicketDetail
-	row := s.Pool.QueryRow(ctx, `SELECT `+ticketCols+`, t.body FROM tickets t JOIN projects p ON p.id = t.project_id
+	var outputs []byte
+	row := s.Pool.QueryRow(ctx, `SELECT `+ticketCols+`, t.body, t.outputs FROM tickets t JOIN projects p ON p.id = t.project_id
 		WHERE t.id::text = $1`, id)
-	var fields []byte
-	err := row.Scan(&d.ID, &d.ProjectID, &d.ProjectTitle, &d.Kind, &d.RepoOwner, &d.RepoName, &d.IssueNumber, &d.URL,
-		&d.Title, &d.IssueState, &d.StateReason, &d.StatusOption, &d.State, &d.Priority, &d.Type, &d.Assignees,
-		&d.Labels, &fields, &d.ParentRef, &d.Archived, &d.Removed, &d.BlockedByOpen, &d.GithubUpdatedAt, &d.UpdatedAt,
-		&d.Body)
+	t, err := scanTicket(row, &d.Body, &outputs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, ErrNotFound
 	}
 	if err != nil {
 		return d, err
 	}
-	d.Fields = map[string]string{}
-	_ = json.Unmarshal(fields, &d.Fields)
+	d.Ticket = t
+	d.Outputs = map[string]any{}
+	_ = json.Unmarshal(outputs, &d.Outputs)
 
 	d.BlockedBy, err = s.deps(ctx, `SELECT d.blocker_owner, d.blocker_repo, d.blocker_number, d.blocker_state,
 		d.blocker_title, d.blocker_ticket_id::text FROM ticket_dependencies d WHERE d.ticket_id::text = $1

@@ -28,6 +28,7 @@ import (
 
 	"github.com/madamkiwi/daftpunk/internal/ghcli"
 	"github.com/madamkiwi/daftpunk/internal/settings"
+	"github.com/madamkiwi/daftpunk/internal/tickets"
 )
 
 // Reader is the part of the gh client the sync uses. Both calls only read.
@@ -372,7 +373,7 @@ func (s *Service) SyncProject(ctx context.Context, owner string, number int) (in
 			ON CONFLICT (project_id, item_id) DO UPDATE SET kind = EXCLUDED.kind, issue_node_id = EXCLUDED.issue_node_id,
 				repo_owner = EXCLUDED.repo_owner, repo_name = EXCLUDED.repo_name, issue_number = EXCLUDED.issue_number,
 				url = EXCLUDED.url, title = EXCLUDED.title, body = EXCLUDED.body, issue_state = EXCLUDED.issue_state,
-				state_reason = EXCLUDED.state_reason, status_option = EXCLUDED.status_option, state = EXCLUDED.state,
+				state_reason = EXCLUDED.state_reason, status_option = EXCLUDED.status_option,
 				priority = EXCLUDED.priority, type = EXCLUDED.type, assignees = EXCLUDED.assignees,
 				labels = EXCLUDED.labels, fields = EXCLUDED.fields, parent_ref = EXCLUDED.parent_ref,
 				status_seen = EXCLUDED.status_seen, issue_state_seen = EXCLUDED.issue_state_seen,
@@ -384,6 +385,19 @@ func (s *Service) SyncProject(ctx context.Context, owner string, number int) (in
 			c.Archived, updated).Scan(&ticketID)
 		if err != nil {
 			return 0, fmt.Errorf("store ticket for item %s: %w", it.ID, err)
+		}
+		// A new ticket is created in its mapped state. An existing ticket's state changes only
+		// through the state machine, which records the change and, for a close, the same closed
+		// event as every other route (design rule R6).
+		detail := map[string]any{"status": c.Status, "issueState": c.IssueState}
+		if !had {
+			if err := tickets.Record(ctx, tx, ticketID, "imported", "", state, tickets.SourceGitHub, detail); err != nil {
+				return 0, err
+			}
+		} else if state != e.state {
+			if _, err := tickets.Transition(ctx, tx, ticketID, state, tickets.SourceGitHub, detail); err != nil {
+				return 0, fmt.Errorf("change state of ticket for item %s: %w", it.ID, err)
+			}
 		}
 		if had && e.fingerprint == fp {
 			continue // only the state or the removal mark changed; the blockers are the same

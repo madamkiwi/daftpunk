@@ -34,7 +34,9 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/runs"
 	"github.com/madamkiwi/daftpunk/internal/sessions"
 	"github.com/madamkiwi/daftpunk/internal/settings"
+	"github.com/madamkiwi/daftpunk/internal/tickets"
 	"github.com/madamkiwi/daftpunk/internal/toolcheck"
+	"github.com/madamkiwi/daftpunk/internal/workflow"
 )
 
 // Fixed identities. There is one operator and one organisation and no login.
@@ -47,26 +49,29 @@ const (
 const DispatcherCredential = "dispatcher_worker_signing_key"
 
 type App struct {
-	Cfg      *config.Config
-	Pool     *pgxpool.Pool
-	Lock     *db.ServerLock
-	Redis    *redis.Client
-	Settings *settings.Store
-	Workers  *settings.Workers
-	Prompts  *prompts.Registry
-	Gate     *harness.Gate
-	Limiter  *harness.Limiter
-	Tracker  *progress.Tracker
-	Runs     *runs.Service
-	Harness  harness.Harness
-	GhCli    *ghcli.Client
-	Reviews  *review.Service
-	Sessions *sessions.Service
-	Activity *activity.Hub
-	Sync     *ghsync.Service
-	Gh       toolcheck.GhStatus
-	Claude   toolcheck.ClaudeStatus
-	Log      *slog.Logger
+	Cfg         *config.Config
+	Pool        *pgxpool.Pool
+	Lock        *db.ServerLock
+	Redis       *redis.Client
+	Settings    *settings.Store
+	Workers     *settings.Workers
+	Prompts     *prompts.Registry
+	Gate        *harness.Gate
+	Limiter     *harness.Limiter
+	Tracker     *progress.Tracker
+	Runs        *runs.Service
+	Harness     harness.Harness
+	GhCli       *ghcli.Client
+	Reviews     *review.Service
+	Sessions    *sessions.Service
+	Activity    *activity.Hub
+	Sync        *ghsync.Service
+	Workflows   *workflow.Store
+	TicketStore *tickets.Store
+	Engine      *workflow.Engine
+	Gh          toolcheck.GhStatus
+	Claude      toolcheck.ClaudeStatus
+	Log         *slog.Logger
 
 	stopBackground context.CancelFunc
 	background     sync.WaitGroup
@@ -140,6 +145,12 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	a.Workers = settings.NewWorkers(a.Pool)
 	a.Prompts = prompts.NewRegistry(a.Pool)
 	prompts.RegisterDefaults(a.Prompts)
+	a.Workflows = &workflow.Store{Pool: a.Pool}
+	if err := a.Workflows.Seed(ctx); err != nil {
+		return nil, fmt.Errorf("seed workflow templates: %w", err)
+	}
+	a.Engine = &workflow.Engine{Pool: a.Pool}
+	a.TicketStore = &tickets.Store{Pool: a.Pool}
 
 	// 2. Recover anything that was live when the last server stopped.
 	for _, r := range a.recoverers() {
