@@ -27,13 +27,22 @@ Stages 1 to 4 of 9 are built:
    - The verdict comes from the findings alone: any P0 or P1 finding requests changes.
    - Reviews are dry runs by default and post nothing. Posting also needs the `review.publish`
      setting turned on. Anything posted appears under your own GitHub name.
-   - A failed attempt is retried after 30 seconds, 2 minutes, and 10 minutes. A post whose
-     outcome is unknown is never repeated; the review is marked as needing your attention.
+   - A failed attempt is retried after 30 seconds, 2 minutes, and 10 minutes. A post that GitHub
+     rejects, or whose outcome is unknown, is never repeated; the review is marked as needing
+     your attention.
+   - Three watchers can queue reviews and collect feedback for you. Each has its own switch in
+     settings, all off by default, and none of them posts anything:
+     - `review.intake` picks up pull requests that request your review, directly or through
+       your teams. Each request on GitHub is reviewed once; asking again on GitHub queues a new
+       review. Reviews it queues are dry runs unless you turn `review.intake.dryRun` off, and
+       requests older than 7 days are skipped.
+     - `review.reReview` reviews a pull request again when new commits have stopped arriving
+       for 30 minutes, or when someone dismisses the review daftpunk posted.
+     - `feedback.watch` lists new reviews on your own open pull requests.
 
 Before building a later stage, read its section in `docs/design-rules.md`.
 
-Reviews are queued by hand for now. Picking up review requests automatically, and the session
-collector (stage 5), come next.
+The session collector (stage 5) comes next.
 
 ## Requirements
 
@@ -87,6 +96,20 @@ endpoints stop, resume, prioritize, and rerun a review; `api/openapi.yaml` lists
 The reviewer's instructions are the `review.code_reviewer` prompt. To replace them with your own,
 send `PUT /api/v1/prompts/review.code_reviewer` with a JSON body of `{"body": "..."}`. To go back
 to the default, send `DELETE` to the same path.
+
+### Automatic intake
+
+Turn a watcher on through settings, for example the feedback watcher, which only reads:
+
+```bash
+curl -X PATCH localhost:8090/api/v1/settings \
+  -H 'Content-Type: application/json' -d '{"feedback": {"watch": true}}'
+```
+
+The watchers run every two minutes (`review.intake.pollSeconds`). `POST /api/v1/intake/run` runs
+them at once and returns what each one did, and `GET /api/v1/intake` shows the last run.
+`GET /api/v1/feedback?status=new` lists new feedback, and
+`POST /api/v1/feedback/FEEDBACK_ID/acknowledge` clears an item.
 
 ## Test
 

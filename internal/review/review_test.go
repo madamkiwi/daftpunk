@@ -330,14 +330,23 @@ func TestUnknownSubmissionOutcomeIsNeverRetried(t *testing.T) {
 	}
 }
 
-func TestRejectedSubmissionRetries(t *testing.T) {
+// A rejected submission is not retried: a retry would rerun the whole review only to be refused
+// again (design rule R1). The review waits for the operator, who can rerun it.
+func TestRejectedSubmissionWaitsForOperator(t *testing.T) {
 	e := newEnv(t)
 	t.Setenv("FAKE_GH_POST", "422")
 	e.setPublish(true)
 	r := e.enqueue(false)
 	e.processOne()
-	if got := e.get(r.ID); got.Status != "queued" || got.PublishState != "rejected" || got.Attempts != 1 {
-		t.Fatalf("rejected: status=%s publish=%s attempts=%d", got.Status, got.PublishState, got.Attempts)
+	got := e.get(r.ID)
+	if got.Status != "needs_attention" || got.PublishState != "rejected" || got.NextAttemptAt != nil {
+		t.Fatalf("rejected: status=%s publish=%s next=%v", got.Status, got.PublishState, got.NextAttemptAt)
+	}
+	if len(got.Findings) == 0 {
+		t.Fatal("findings were dropped after a rejection")
+	}
+	if ok, _ := e.app.Reviews.ProcessNext(context.Background()); ok {
+		t.Fatal("a rejected review was run again automatically")
 	}
 }
 

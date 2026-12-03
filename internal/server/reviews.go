@@ -125,3 +125,46 @@ func (h *handlers) RerunReview(w http.ResponseWriter, r *http.Request, id string
 	}
 	writeJSON(w, http.StatusCreated, out)
 }
+
+// --- review intake and feedback
+
+func (h *handlers) GetIntake(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.app.Reviews.LastIntake())
+}
+
+func (h *handlers) RunIntake(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.app.Reviews.RunIntake(r.Context()))
+}
+
+func (h *handlers) ListFeedback(w http.ResponseWriter, r *http.Request, p api.ListFeedbackParams) {
+	status, limit := "", 100
+	if p.Status != nil {
+		if !p.Status.Valid() {
+			writeError(w, http.StatusBadRequest, "status must be new or acknowledged")
+			return
+		}
+		status = string(*p.Status)
+	}
+	if p.Limit != nil {
+		limit = *p.Limit
+	}
+	list, err := h.app.Reviews.ListFeedback(r.Context(), status, limit)
+	if err != nil {
+		failReview(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (h *handlers) AcknowledgeFeedback(w http.ResponseWriter, r *http.Request, id string) {
+	f, err := h.app.Reviews.AcknowledgeFeedback(r.Context(), id)
+	if errors.Is(err, review.ErrFeedbackNotFound) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		failReview(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, f)
+}
