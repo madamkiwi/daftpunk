@@ -216,6 +216,23 @@ function Mapping({ p }: { p: Project }) {
   );
 }
 
+// DispatchSwitch turns the dispatcher on or off for one project. Every project starts with it off.
+function DispatchSwitch({ p }: { p: Project }) {
+  const qc = useQueryClient();
+  const toggle = useMutation({
+    mutationFn: () =>
+      unwrap(api.PATCH("/projects/{projectId}", { params: { path: { projectId: p.id } }, body: { dispatchEnabled: !p.dispatchEnabled } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }),
+  });
+  return (
+    <Hint text={p.dispatchEnabled ? "Workers run on started tickets in this project, in dry-run mode." : "No worker runs on this project until you turn dispatch on."}>
+      <button className={`btn ${p.dispatchEnabled ? "btn-accent" : ""}`} disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+        {p.dispatchEnabled ? "Dispatch on" : "Dispatch off"}
+      </button>
+    </Hint>
+  );
+}
+
 function ProjectCard({ p, f, error }: { p: Project; f: ReturnType<typeof useFollowed>; error?: string }) {
   const [showMap, setShowMap] = useState(false);
   const open = Object.entries(p.counts)
@@ -232,7 +249,7 @@ function ProjectCard({ p, f, error }: { p: Project; f: ReturnType<typeof useFoll
           {p.owner}/{p.number}
         </span>
         {p.closed && <Badge value="closed on GitHub" meaning="neutral" />}
-        <Badge value="dispatch off" meaning="neutral" title="Dispatch arrives with the dispatcher. Every project starts with it off." />
+        <DispatchSwitch p={p} />
         {unrecognised > 0 && <Badge value={`${unrecognised} status ${unrecognised === 1 ? "option" : "options"} not recognised`} meaning="attention" />}
         <button className="btn ml-auto" onClick={() => setShowMap(!showMap)}>
           {showMap ? "Hide mapping" : "State mapping"}
@@ -312,6 +329,72 @@ function GitHubProjects() {
   );
 }
 
+// Dispatch shows the dispatcher's state and its global switches.
+function Dispatch() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const status = useQuery({ queryKey: ["tickets", "dispatch"], queryFn: () => unwrap(api.GET("/dispatch")) });
+  const d = settings.data?.settings?.dispatch;
+  const save = useMutation({
+    mutationFn: (dispatch: Record<string, unknown>) => unwrap(api.PATCH("/settings", { body: { dispatch } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  const run = useMutation({
+    mutationFn: () => unwrap(api.POST("/dispatch/run")),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tickets"] }),
+  });
+  const last = status.data?.last;
+  return (
+    <section className="panel space-y-3 p-3">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className="text-[14px] font-semibold text-white/90">Dispatch</h2>
+        <span className="text-[12px] text-white/40">
+          Workers run on ready phases of started tickets in projects with dispatch on. Dry run: they commit on the ticket branch, and pushing and gh are blocked.
+        </span>
+      </div>
+      {d && (
+        <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-white/75">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={!!d.paused} onChange={(e) => save.mutate({ paused: e.target.checked })} className="accent-[#3ef08f]" />
+            Paused
+          </label>
+          <label className="flex items-center gap-1.5">
+            Workers at once
+            <select value={d.concurrency} onChange={(e) => save.mutate({ concurrency: Number(e.target.value) })}
+              className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 text-[12px] text-white/80">
+              {[1, 2, 3, 4, 6, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <span className="text-white/40">A worker that stops {d.maxExits} times without submitting asks you what to do.</span>
+          <button className="btn ml-auto" disabled={run.isPending} onClick={() => run.mutate()}>
+            {run.isPending ? "Checking…" : "Dispatch now"}
+          </button>
+        </div>
+      )}
+      {save.error && <p className="text-[12px] text-red-300">{String(save.error.message)}</p>}
+      {last?.at && (
+        <p className="text-[12px] text-white/45">
+          Last pass <Ago at={last.at} />: {last.ready} ready, {last.started} started
+          {last.skipped ? ` (${last.skipped})` : ""}{last.worktreesRemoved ? `, ${last.worktreesRemoved} worktrees removed` : ""}
+          {last.error && <span className="text-red-300"> · {last.error}</span>}
+        </p>
+      )}
+      {(status.data?.running.length ?? 0) > 0 && (
+        <ul className="space-y-1 text-[12px] text-white/70">
+          {status.data?.running.map((r) => (
+            <li key={r.attemptId} className="flex items-center gap-2">
+              <Badge value="running" />
+              <a href={`#/tickets/${r.ticketId}`} className="hover:text-accent">{r.phase}</a>
+              <span className="text-white/40">{r.taskType}</span>
+              <Ago at={r.startedAt} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function SettingsPage() {
   return (
     <div className="space-y-4">
@@ -320,6 +403,7 @@ export function SettingsPage() {
         <span className="text-[12px] text-white/40">Other sections arrive with the stages that use them.</span>
       </div>
       <GitHubProjects />
+      <Dispatch />
     </div>
   );
 }

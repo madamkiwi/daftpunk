@@ -30,9 +30,9 @@ func refuse(format string, args ...any) error {
 
 type ticketRow struct {
 	id, state, kind, wfStatus, phase, phaseStatus string
-	versionID, attemptID                         *string
-	run                                          int
-	followed, projectClosed                      bool
+	versionID, attemptID                          *string
+	run                                           int
+	followed, projectClosed                       bool
 }
 
 func lock(ctx context.Context, tx pgx.Tx, id string) (ticketRow, error) {

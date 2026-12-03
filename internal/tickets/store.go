@@ -212,3 +212,32 @@ func (s *Store) UpdateWorkStream(ctx context.Context, id string, in WorkStreamIn
 	}
 	return s.WorkStream(ctx, id)
 }
+
+type Escalation struct {
+	ID         string     `json:"id"`
+	AttemptID  string     `json:"attemptId"`
+	Phase      string     `json:"phase"`
+	Question   string     `json:"question"`
+	Answer     string     `json:"answer"`
+	AskedAt    time.Time  `json:"askedAt"`
+	AnsweredAt *time.Time `json:"answeredAt"`
+}
+
+// Escalations lists a ticket's questions, open ones first.
+func (s *Store) Escalations(ctx context.Context, ticketID string) ([]Escalation, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT id::text, attempt_id::text, phase_key, question, answer, asked_at, answered_at
+		FROM escalations WHERE ticket_id::text = $1 ORDER BY answered_at IS NOT NULL, asked_at DESC`, ticketID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Escalation{}
+	for rows.Next() {
+		var e Escalation
+		if err := rows.Scan(&e.ID, &e.AttemptID, &e.Phase, &e.Question, &e.Answer, &e.AskedAt, &e.AnsweredAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

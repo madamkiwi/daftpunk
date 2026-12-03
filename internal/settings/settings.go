@@ -24,6 +24,27 @@ type Settings struct {
 	TaskAssignments map[string]string `json:"taskAssignments"`
 	Delivery        DeliverySettings  `json:"delivery"`
 	GitHub          GitHubSettings    `json:"github"`
+	Dispatch        DispatchSettings  `json:"dispatch"`
+}
+
+// DispatchSettings controls the dispatcher, which runs Claude Code workers on ticket phases.
+// Nothing is dispatched for a project until its own dispatch switch is on.
+type DispatchSettings struct {
+	// Paused stops new workers starting. Running workers finish.
+	Paused bool `json:"paused"`
+	// Concurrency is how many dispatched workers run at once, within the harness cap.
+	Concurrency int `json:"concurrency"`
+	// Publish would let workers push branches and open pull requests under the operator's
+	// name. It must stay off in this build: workers run in dry-run mode, where pushing and gh
+	// are blocked and a run submits its local branch.
+	Publish bool `json:"publish"`
+	// LeaseSeconds is how long a ticket lease lasts between renewals.
+	LeaseSeconds int `json:"leaseSeconds"`
+	// MaxExits is how many times a worker may exit without submitting before the ticket waits
+	// for the operator.
+	MaxExits int `json:"maxExits"`
+	// RunMinutes caps one worker run. It stays under the worker credential's one-hour life.
+	RunMinutes int `json:"runMinutes"`
 }
 
 // GitHubSettings controls the GitHub Issues and Projects sync. It only reads in this stage.
@@ -160,6 +181,7 @@ func (d Defaults) settings() Settings {
 		TaskAssignments: ta,
 		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
 		GitHub:          GitHubSettings{Projects: []ProjectRef{}, PollSeconds: 60},
+		Dispatch:        DispatchSettings{Concurrency: 2, LeaseSeconds: 120, MaxExits: 3, RunMinutes: 50},
 	}
 }
 
@@ -204,6 +226,21 @@ func (s Settings) Validate() error {
 			problems = append(problems, fmt.Sprintf("github.projects: %s is listed twice", key))
 		}
 		seen[key] = true
+	}
+	if s.Dispatch.Concurrency < 1 {
+		problems = append(problems, "dispatch.concurrency must be at least 1")
+	}
+	if s.Dispatch.Publish {
+		problems = append(problems, "dispatch.publish cannot be turned on yet: workers run in dry-run mode until pushing is built")
+	}
+	if s.Dispatch.LeaseSeconds < 30 || s.Dispatch.LeaseSeconds > 600 {
+		problems = append(problems, "dispatch.leaseSeconds must be between 30 and 600")
+	}
+	if s.Dispatch.MaxExits < 1 {
+		problems = append(problems, "dispatch.maxExits must be at least 1")
+	}
+	if s.Dispatch.RunMinutes < 1 || s.Dispatch.RunMinutes > 55 {
+		problems = append(problems, "dispatch.runMinutes must be between 1 and 55, under the one-hour worker credential")
 	}
 	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
 		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)

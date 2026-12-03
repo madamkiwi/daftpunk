@@ -1038,10 +1038,51 @@ type Dependency struct {
 	Url      string  `json:"url"`
 }
 
+// DispatchPass defines model for DispatchPass.
+type DispatchPass struct {
+	At       *time.Time `json:"at"`
+	Capacity int        `json:"capacity"`
+	Error    string     `json:"error"`
+
+	// Ready Ready agent phases on projects with dispatch on.
+	Ready int `json:"ready"`
+
+	// Skipped Why workers were not started
+	Skipped          string `json:"skipped"`
+	Started          int    `json:"started"`
+	WorktreesRemoved int    `json:"worktreesRemoved"`
+}
+
+// DispatchRunning defines model for DispatchRunning.
+type DispatchRunning struct {
+	AttemptId string    `json:"attemptId"`
+	Phase     string    `json:"phase"`
+	StartedAt time.Time `json:"startedAt"`
+	TaskType  string    `json:"taskType"`
+	TicketId  string    `json:"ticketId"`
+}
+
+// DispatchStatus defines model for DispatchStatus.
+type DispatchStatus struct {
+	Last    DispatchPass      `json:"last"`
+	Running []DispatchRunning `json:"running"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Error    string    `json:"error"`
 	Problems *[]string `json:"problems,omitempty"`
+}
+
+// Escalation defines model for Escalation.
+type Escalation struct {
+	Answer     string     `json:"answer"`
+	AnsweredAt *time.Time `json:"answeredAt"`
+	AskedAt    time.Time  `json:"askedAt"`
+	AttemptId  string     `json:"attemptId"`
+	Id         string     `json:"id"`
+	Phase      string     `json:"phase"`
+	Question   string     `json:"question"`
 }
 
 // Feedback defines model for Feedback.
@@ -1124,11 +1165,14 @@ type JobResult struct {
 // Overview defines model for Overview.
 type Overview struct {
 	Capacity struct {
-		HarnessInUse      int  `json:"harnessInUse"`
-		HarnessMax        int  `json:"harnessMax"`
-		ReviewConcurrency int  `json:"reviewConcurrency"`
-		ReviewsPaused     bool `json:"reviewsPaused"`
-		ReviewsRunning    int  `json:"reviewsRunning"`
+		DispatchConcurrency int  `json:"dispatchConcurrency"`
+		DispatchPaused      bool `json:"dispatchPaused"`
+		DispatchRunning     int  `json:"dispatchRunning"`
+		HarnessInUse        int  `json:"harnessInUse"`
+		HarnessMax          int  `json:"harnessMax"`
+		ReviewConcurrency   int  `json:"reviewConcurrency"`
+		ReviewsPaused       bool `json:"reviewsPaused"`
+		ReviewsRunning      int  `json:"reviewsRunning"`
 	} `json:"capacity"`
 	InFlight struct {
 		Phases  []OverviewItem   `json:"phases"`
@@ -1342,6 +1386,9 @@ type Project struct {
 
 // ProjectPatch defines model for ProjectPatch.
 type ProjectPatch struct {
+	// DispatchEnabled Let the dispatcher run workers on this project's tickets.
+	DispatchEnabled *bool `json:"dispatchEnabled,omitempty"`
+
 	// PrimaryRepo owner/name; an empty string goes back to the automatic choice.
 	PrimaryRepo *string `json:"primaryRepo,omitempty"`
 
@@ -1574,6 +1621,22 @@ type Settings struct {
 		MaxBranchAgeHours *int                  `json:"maxBranchAgeHours,omitempty"`
 		Mode              *SettingsDeliveryMode `json:"mode,omitempty"`
 	} `json:"delivery,omitempty"`
+
+	// Dispatch The dispatcher. Nothing runs for a project until its own dispatch switch is on.
+	Dispatch *struct {
+		Concurrency  *int `json:"concurrency,omitempty"`
+		LeaseSeconds *int `json:"leaseSeconds,omitempty"`
+
+		// MaxExits Exits without submitting before the ticket waits for you.
+		MaxExits *int `json:"maxExits,omitempty"`
+
+		// Paused Stop new workers starting; running ones finish.
+		Paused *bool `json:"paused,omitempty"`
+
+		// Publish Must stay false; workers run in dry-run mode in this build.
+		Publish    *bool `json:"publish,omitempty"`
+		RunMinutes *int  `json:"runMinutes,omitempty"`
+	} `json:"dispatch,omitempty"`
 	Feedback *struct {
 		// Watch List new reviews on the operator's own pull requests. Reads only.
 		Watch    *bool   `json:"watch,omitempty"`
@@ -1713,8 +1776,11 @@ type Ticket struct {
 	Assignees      []string `json:"assignees"`
 
 	// BlockedByOpen How many blocking issues are still open.
-	BlockedByOpen   int               `json:"blockedByOpen"`
-	BlockedReason   string            `json:"blockedReason"`
+	BlockedByOpen int    `json:"blockedByOpen"`
+	BlockedReason string `json:"blockedReason"`
+
+	// Branch The ticket branch
+	Branch          string            `json:"branch"`
 	Context         string            `json:"context"`
 	CurrentPhase    string            `json:"currentPhase"`
 	Fields          map[string]string `json:"fields"`
@@ -1729,6 +1795,9 @@ type Ticket struct {
 	Kind      TicketKind `json:"kind"`
 	Labels    []string   `json:"labels"`
 	Objective string     `json:"objective"`
+
+	// OpenQuestions Worker questions waiting for an answer.
+	OpenQuestions int `json:"openQuestions"`
 
 	// ParentRef The parent issue as owner/repo#number
 	ParentRef      string            `json:"parentRef"`
@@ -1758,6 +1827,7 @@ type Ticket struct {
 	// WorkflowName Empty when no workflow is attached.
 	WorkflowName   string               `json:"workflowName"`
 	WorkflowStatus TicketWorkflowStatus `json:"workflowStatus"`
+	WorktreePath   string               `json:"worktreePath"`
 }
 
 // TicketKind A draft item has no issue and is never dispatched.
@@ -1780,10 +1850,13 @@ type TicketDetail struct {
 	BlockedBy      []Dependency `json:"blockedBy"`
 
 	// BlockedByOpen How many blocking issues are still open.
-	BlockedByOpen   int               `json:"blockedByOpen"`
-	BlockedReason   string            `json:"blockedReason"`
-	Blocks          []Dependency      `json:"blocks"`
-	Body            string            `json:"body"`
+	BlockedByOpen int          `json:"blockedByOpen"`
+	BlockedReason string       `json:"blockedReason"`
+	Blocks        []Dependency `json:"blocks"`
+	Body          string       `json:"body"`
+
+	// Branch The ticket branch
+	Branch          string            `json:"branch"`
 	Context         string            `json:"context"`
 	CurrentPhase    string            `json:"currentPhase"`
 	Fields          map[string]string `json:"fields"`
@@ -1798,6 +1871,9 @@ type TicketDetail struct {
 	Kind      TicketDetailKind `json:"kind"`
 	Labels    []string         `json:"labels"`
 	Objective string           `json:"objective"`
+
+	// OpenQuestions Worker questions waiting for an answer.
+	OpenQuestions int `json:"openQuestions"`
 
 	// Outputs Phase outputs by phase key.
 	Outputs map[string]interface{} `json:"outputs"`
@@ -1830,6 +1906,7 @@ type TicketDetail struct {
 	// WorkflowName Empty when no workflow is attached.
 	WorkflowName   string                     `json:"workflowName"`
 	WorkflowStatus TicketDetailWorkflowStatus `json:"workflowStatus"`
+	WorktreePath   string                     `json:"worktreePath"`
 }
 
 // TicketDetailKind A draft item has no issue and is never dispatched.
@@ -2111,6 +2188,11 @@ type CloseTicketJSONBody struct {
 // CloseTicketJSONBodyReason defines parameters for CloseTicket.
 type CloseTicketJSONBodyReason string
 
+// AnswerEscalationJSONBody defines parameters for AnswerEscalation.
+type AnswerEscalationJSONBody struct {
+	Answer string `json:"answer"`
+}
+
 // ListTicketEventsParams defines parameters for ListTicketEvents.
 type ListTicketEventsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2152,6 +2234,9 @@ type PatchSettingsJSONRequestBody PatchSettingsJSONBody
 // CloseTicketJSONRequestBody defines body for CloseTicket for application/json ContentType.
 type CloseTicketJSONRequestBody CloseTicketJSONBody
 
+// AnswerEscalationJSONRequestBody defines body for AnswerEscalation for application/json ContentType.
+type AnswerEscalationJSONRequestBody AnswerEscalationJSONBody
+
 // UpdateTicketFieldsJSONRequestBody defines body for UpdateTicketFields for application/json ContentType.
 type UpdateTicketFieldsJSONRequestBody = TicketFieldsPatch
 
@@ -2181,6 +2266,12 @@ type ServerInterface interface {
 	// GetCollector The most recent pass of the session collector
 	// (GET /collector)
 	GetCollector(w http.ResponseWriter, r *http.Request)
+	// GetDispatch The dispatcher's live workers and its last pass
+	// (GET /dispatch)
+	GetDispatch(w http.ResponseWriter, r *http.Request)
+	// RunDispatch Reconcile now; starts workers on ready phases of projects with dispatch on
+	// (POST /dispatch/run)
+	RunDispatch(w http.ResponseWriter, r *http.Request)
 	// StreamEvents Live update stream (server-sent events)
 	// (GET /events)
 	StreamEvents(w http.ResponseWriter, r *http.Request)
@@ -2289,6 +2380,12 @@ type ServerInterface interface {
 	// CloseTicket Close the ticket; a workflow in progress is cancelled
 	// (POST /tickets/{ticketId}/close)
 	CloseTicket(w http.ResponseWriter, r *http.Request, ticketId string)
+	// ListEscalations Questions workers asked about this ticket, open ones first
+	// (GET /tickets/{ticketId}/escalations)
+	ListEscalations(w http.ResponseWriter, r *http.Request, ticketId string)
+	// AnswerEscalation Answer a worker's question; the phase starts again with the answer in its brief
+	// (POST /tickets/{ticketId}/escalations/{escalationId}/answer)
+	AnswerEscalation(w http.ResponseWriter, r *http.Request, ticketId string, escalationId string)
 	// ListTicketEvents The ticket's history, newest first
 	// (GET /tickets/{ticketId}/events)
 	ListTicketEvents(w http.ResponseWriter, r *http.Request, ticketId string, params ListTicketEventsParams)
@@ -2359,6 +2456,34 @@ func (siw *ServerInterfaceWrapper) GetCollector(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCollector(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDispatch operation middleware
+func (siw *ServerInterfaceWrapper) GetDispatch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDispatch(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunDispatch operation middleware
+func (siw *ServerInterfaceWrapper) RunDispatch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunDispatch(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3392,6 +3517,67 @@ func (siw *ServerInterfaceWrapper) CloseTicket(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListEscalations operation middleware
+func (siw *ServerInterfaceWrapper) ListEscalations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEscalations(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerEscalation operation middleware
+func (siw *ServerInterfaceWrapper) AnswerEscalation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "escalationId" -------------
+	var escalationId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "escalationId", r.PathValue("escalationId"), &escalationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "escalationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerEscalation(w, r, ticketId, escalationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTicketEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListTicketEvents(w http.ResponseWriter, r *http.Request) {
 
@@ -4017,6 +4203,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work-streams", wrapper.ListWorkStreams)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/work-streams", wrapper.CreateWorkStream)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/work-streams/{workStreamId}", wrapper.UpdateWorkStream)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dispatch", wrapper.GetDispatch)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dispatch/run", wrapper.RunDispatch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/escalations", wrapper.ListEscalations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/escalations/{escalationId}/answer", wrapper.AnswerEscalation)
 
 	return m
 }

@@ -86,7 +86,7 @@ Stages 1 to 7 of 9 are built, and stage 8 is under way:
 
 Before building a later stage, read its section in `docs/design-rules.md`.
 
-8. **Tickets and workflows** (first of three parts). Nothing runs Claude Code yet.
+8. **Tickets and workflows** (first of three parts of stage 8).
    - Every ticket state change goes through one guarded state machine and is recorded in the
      ticket's history. Every route to closed (closing it yourself, finishing its workflow, the
      issue closing on GitHub, or a mapping correction) records the same closed event, and
@@ -107,8 +107,30 @@ Before building a later stage, read its section in `docs/design-rules.md`.
    - The tray lists running steps as in flight, ready steps as waiting, and failed steps and
      approvals as needing attention.
 
-The dispatcher and the worker tools (8b), then the merge loop and the GitHub checks gate (8c),
-come next.
+   **The dispatcher** (second of three parts of stage 8). Workers run in dry-run mode: they
+   commit on the ticket branch, and pushing and `gh` are blocked in their environment, so
+   nothing reaches GitHub. `dispatch.publish` cannot be turned on yet.
+   - Nothing runs for a project until you turn its dispatch switch on (Settings, GitHub Projects).
+     `dispatch.paused` stops new workers, and `dispatch.concurrency` (2) caps how many run at once.
+   - The dispatcher reacts to ticket changes and checks every minute. It claims a ready agent
+     phase by compare-and-swap, after the shared dependency check, and holds a Redis lease on the
+     ticket that the worker renews; a failed renewal stops the worker.
+   - Each ticket gets a worktree at `<code root>/<repo>-worktrees/<issue>-<slug>-<random>` on its
+     own branch, cut from a freshly fetched base, never your checkout's HEAD. An existing branch
+     is never taken over. When the ticket closes, the worktree is removed if it is clean and
+     daftpunk owns it, and the branch is deleted only if nothing on it is unpushed.
+   - A worker gets a credential valid for one hour, bound to one ticket, role, and phase attempt,
+     in a file only your user can read, deleted after the run. It reports only through the tools
+     at `/mcp`: claim, start, log_step, renew_lease, submit, and escalate. Every call checks the
+     credential and refuses an attempt that is no longer current.
+   - Read-only workers (planners, investigators, validators) run in the default permission mode
+     with only Read, Grep, Glob, and Bash; no worker gets a web tool. A read-only worker that
+     leaves changes fails its phase.
+   - A worker that stops without submitting is queued again; after `dispatch.maxExits` (3) such
+     stops, the ticket asks you what to do. A worker's own question also waits for your answer,
+     and the answer goes into the next attempt's brief.
+
+The merge loop and the GitHub checks gate (8c) come next.
 
 ## Requirements
 

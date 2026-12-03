@@ -1,0 +1,147 @@
+package gitx
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// BranchWorktree is a ticket worktree on its own branch.
+type BranchWorktree struct {
+	Worktree
+	Branch string
+	Base   string
+	// BaseCommit is the freshly fetched base the branch was cut from.
+	BaseCommit string
+	// CreatedBranch is true when daftpunk created the branch, so it may delete it later.
+	CreatedBranch bool
+}
+
+var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// BranchName is <issue-number>-<title-slug>, with the slug cut to a readable length.
+func BranchName(number int, title string) string {
+	slug := strings.Trim(slugRe.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if len(slug) > 40 {
+		slug = strings.TrimRight(slug[:40], "-")
+	}
+	if slug == "" {
+		slug = "ticket"
+	}
+	return fmt.Sprintf("%d-%s", number, slug)
+}
+
+// DefaultBranch asks the remote which branch HEAD points at.
+func (m *Manager) DefaultBranch(ctx context.Context, owner, repo string) (string, error) {
+	out, err := m.gitNetwork(ctx, "", "ls-remote", "--symref", m.remote(owner, repo), "HEAD")
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "ref: refs/heads/") {
+			ref := strings.TrimPrefix(line, "ref: refs/heads/")
+			if i := strings.IndexAny(ref, "\t "); i >= 0 {
+				ref = ref[:i]
+			}
+			return ref, nil
+		}
+	}
+	return "", fmt.Errorf("could not tell the default branch of %s/%s", owner, repo)
+}
+
+// AddBranch creates a worktree for a ticket on a new branch cut from a freshly fetched base, never
+// from the local checkout's HEAD. A branch that already exists is never taken over: daftpunk
+// picks a new name with a random suffix instead (design rule R5).
+func (m *Manager) AddBranch(ctx context.Context, owner, repo, base, branch, purpose string) (*BranchWorktree, error) {
+	src, err := m.Source(ctx, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", m.remote(owner, repo), "refs/heads/"+base); err != nil {
+		return nil, fmt.Errorf("fetch %s: %w", base, err)
+	}
+	commit, err := m.git(ctx, src, "rev-parse", "FETCH_HEAD^{commit}")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := m.git(ctx, src, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+		branch = branch + "-" + randomSuffix()
+	}
+
+	parent := filepath.Join(m.CodeRoot, repo+"-worktrees")
+	path := filepath.Join(parent, branch+"-"+randomSuffix())
+	if err := m.guard(path); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return nil, err
+	}
+	owned, _ := json.MarshalIndent(Owned{Owner: "daftpunk", Purpose: purpose, Source: src, Commit: commit, Branch: branch,
+		CreatedAt: time.Now().UTC()}, "", "  ")
+	if err := os.WriteFile(path+ownerSuffix, owned, 0o644); err != nil {
+		return nil, err
+	}
+	if _, err := m.git(ctx, src, "worktree", "add", "-b", branch, path, commit); err != nil {
+		_ = os.Remove(path + ownerSuffix)
+		return nil, err
+	}
+	return &BranchWorktree{Worktree: Worktree{Path: path, Source: src}, Branch: branch, Base: base, BaseCommit: commit,
+		CreatedBranch: true}, nil
+}
+
+// Clean reports whether a worktree has no uncommitted changes.
+func (m *Manager) Clean(ctx context.Context, path string) (bool, error) {
+	out, err := m.git(ctx, path, "status", "--porcelain")
+	return out == "", err
+}
+
+// Head returns the commit a worktree is on.
+func (m *Manager) Head(ctx context.Context, path string) (string, error) {
+	return m.git(ctx, path, "rev-parse", "HEAD")
+}
+
+// CommitsAhead counts commits on branch that are not on its base commit or any remote branch.
+func (m *Manager) CommitsAhead(ctx context.Context, src, branch, baseCommit string) (int, error) {
+	out, err := m.git(ctx, src, "rev-list", "--count", branch, "--not", baseCommit, "--remotes")
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	_, err = fmt.Sscanf(out, "%d", &n)
+	return n, err
+}
+
+// RemoveBranch removes a ticket worktree under the usual rules (owned and clean, otherwise
+// preserved), then deletes its branch only when daftpunk created it and nothing on it is
+// unpushed (design rule R5). It returns why anything was kept.
+func (m *Manager) RemoveBranch(ctx context.Context, wt *BranchWorktree) (kept string, err error) {
+	if err := m.Remove(ctx, &wt.Worktree); err != nil {
+		return err.Error(), err
+	}
+	if !wt.CreatedBranch {
+		return "the branch was not created by daftpunk", nil
+	}
+	ahead, err := m.CommitsAhead(ctx, wt.Source, wt.Branch, wt.BaseCommit)
+	if err != nil {
+		return "could not count unpushed commits, so the branch was kept", nil
+	}
+	if ahead > 0 {
+		return fmt.Sprintf("the branch has %d unpushed %s, so it was kept", ahead, plural(ahead, "commit", "commits")), nil
+	}
+	if _, err := m.git(ctx, wt.Source, "branch", "-D", wt.Branch); err != nil {
+		return "", err
+	}
+	return "", nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}

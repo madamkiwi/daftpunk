@@ -89,3 +89,20 @@ func Config(t *testing.T, dbURL string) *config.Config {
 		SkipGhCheck:        true,
 	}
 }
+
+// RealGit returns the real git on PATH, skipping the fake one tests put first.
+func RealGit(t *testing.T) string {
+	t.Helper()
+	fake := FakeBin()
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if filepath.Clean(dir) == fake {
+			continue
+		}
+		p := filepath.Join(dir, "git")
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	t.Skip("git is not installed")
+	return ""
+}

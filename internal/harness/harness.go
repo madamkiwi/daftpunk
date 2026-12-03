@@ -38,19 +38,24 @@ type Request struct {
 	AppendSystemPrompt string
 	SystemPrompt       string
 	ReadOnly           bool // plan permission mode when true, acceptEdits otherwise
-	Model              string
-	Effort             string
-	FallbackModel      string
-	MaxBudgetUSD       *float64
-	Tools              []string // nil keeps the default set; an empty non-nil slice means no tools
-	JSONSchema         json.RawMessage
-	AddDirs            []string
-	MCPConfig          string // path or JSON for --mcp-config; empty loads none under StrictMCP
-	SettingSources     string
-	StrictMCP          bool
-	ExcludeDynamic     bool
-	Bare               bool
-	Env                []string // extra KEY=value pairs for the child process
+	// PermissionMode overrides the mode ReadOnly picks. Read-only workers that use daftpunk's
+	// tools run in "default", because plan mode refuses MCP tools (design rule R4).
+	PermissionMode string
+	// AllowedTools are pre-approved, since a non-interactive run cannot answer a prompt.
+	AllowedTools   []string
+	Model          string
+	Effort         string
+	FallbackModel  string
+	MaxBudgetUSD   *float64
+	Tools          []string // nil keeps the default set; an empty non-nil slice means no tools
+	JSONSchema     json.RawMessage
+	AddDirs        []string
+	MCPConfig      string // path or JSON for --mcp-config; empty loads none under StrictMCP
+	SettingSources string
+	StrictMCP      bool
+	ExcludeDynamic bool
+	Bare           bool
+	Env            []string // extra KEY=value pairs for the child process
 }
 
 type Result struct {

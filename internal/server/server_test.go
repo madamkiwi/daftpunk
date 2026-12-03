@@ -103,7 +103,7 @@ func TestRequestChecks(t *testing.T) {
 		{"cross-site fetch", "/api/v1/settings", map[string]string{"Host": "localhost:8090", "Sec-Fetch-Site": "cross-site"}, 403},
 		{"mcp without key", "/mcp", map[string]string{"Host": "127.0.0.1:8090"}, 401},
 		{"mcp wrong key", "/mcp", map[string]string{"Host": "127.0.0.1:8090", server.MCPKeyHeader: "nope"}, 401},
-		{"mcp with key", "/mcp", map[string]string{"Host": "127.0.0.1:8090", server.MCPKeyHeader: "test-mcp-key"}, 501},
+		{"mcp with key takes POST only", "/mcp", map[string]string{"Host": "127.0.0.1:8090", server.MCPKeyHeader: "test-mcp-key"}, 405},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

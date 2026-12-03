@@ -24,14 +24,14 @@ type InvalidError struct{ Problems []string }
 func (e *InvalidError) Error() string { return "invalid workflow: " + strings.Join(e.Problems, "; ") }
 
 type Workflow struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Builtin     bool      `json:"builtin"`
-	Archived    bool      `json:"archived"`
-	Version     int       `json:"version"`
-	VersionID   string    `json:"versionId"`
-	Phases      []Phase   `json:"phases"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Builtin     bool    `json:"builtin"`
+	Archived    bool    `json:"archived"`
+	Version     int     `json:"version"`
+	VersionID   string  `json:"versionId"`
+	Phases      []Phase `json:"phases"`
 	// TicketsPinned counts open tickets whose workflow is attached or in progress.
 	TicketsPinned int       `json:"ticketsPinned"`
 	UpdatedAt     time.Time `json:"updatedAt"`

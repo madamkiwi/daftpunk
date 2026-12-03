@@ -24,6 +24,7 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/activity"
 	"github.com/madamkiwi/daftpunk/internal/config"
 	"github.com/madamkiwi/daftpunk/internal/db"
+	"github.com/madamkiwi/daftpunk/internal/dispatch"
 	"github.com/madamkiwi/daftpunk/internal/ghcli"
 	"github.com/madamkiwi/daftpunk/internal/ghsync"
 	"github.com/madamkiwi/daftpunk/internal/gitx"
@@ -49,29 +50,35 @@ const (
 const DispatcherCredential = "dispatcher_worker_signing_key"
 
 type App struct {
-	Cfg         *config.Config
-	Pool        *pgxpool.Pool
-	Lock        *db.ServerLock
-	Redis       *redis.Client
-	Settings    *settings.Store
-	Workers     *settings.Workers
-	Prompts     *prompts.Registry
-	Gate        *harness.Gate
-	Limiter     *harness.Limiter
-	Tracker     *progress.Tracker
-	Runs        *runs.Service
-	Harness     harness.Harness
-	GhCli       *ghcli.Client
-	Reviews     *review.Service
-	Sessions    *sessions.Service
-	Activity    *activity.Hub
-	Sync        *ghsync.Service
-	Workflows   *workflow.Store
-	TicketStore *tickets.Store
-	Engine      *workflow.Engine
-	Gh          toolcheck.GhStatus
-	Claude      toolcheck.ClaudeStatus
-	Log         *slog.Logger
+	Cfg        *config.Config
+	Pool       *pgxpool.Pool
+	Lock       *db.ServerLock
+	Redis      *redis.Client
+	Settings   *settings.Store
+	Workers    *settings.Workers
+	Prompts    *prompts.Registry
+	Gate       *harness.Gate
+	Limiter    *harness.Limiter
+	Tracker    *progress.Tracker
+	Runs       *runs.Service
+	Harness    harness.Harness
+	GhCli      *ghcli.Client
+	Reviews    *review.Service
+	Sessions   *sessions.Service
+	Activity   *activity.Hub
+	Sync       *ghsync.Service
+	Workflows  *workflow.Store
+	Git        *gitx.Manager
+	Leases     *dispatch.Leases
+	Dispatcher *dispatch.Dispatcher
+	Tools      *dispatch.Tools
+	// DispatcherKey signs dispatched workers' credentials.
+	DispatcherKey []byte
+	TicketStore   *tickets.Store
+	Engine        *workflow.Engine
+	Gh            toolcheck.GhStatus
+	Claude        toolcheck.ClaudeStatus
+	Log           *slog.Logger
 
 	stopBackground context.CancelFunc
 	background     sync.WaitGroup
@@ -102,8 +109,15 @@ func (a *App) recoverers() []Recoverer {
 			}
 			return err
 		}},
-		// Workflow recovery arrives with the workflow engine (stage 8).
-		{"workflows", func(context.Context, *App) error { return nil }},
+		// Phases whose worker died with the server go back in the queue. Settings are not loaded
+		// yet, so the default limit on exits applies.
+		{"workflows", func(ctx context.Context, a *App) error {
+			n, err := dispatch.Recover(ctx, a.Pool, a.Engine, 3)
+			if n > 0 {
+				a.Log.Warn("phases whose worker died with the server were queued again", "count", n)
+			}
+			return err
+		}},
 	}
 }
 
@@ -222,11 +236,10 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	// Code review. Its launch loop starts only when the caller calls a.Reviews.Start.
 	serverDir, _ := os.Getwd()
 	a.GhCli = &ghcli.Client{Bin: cfg.GhBin}
+	a.Git = &gitx.Manager{GitBin: cfg.GitBin, GhBin: cfg.GhBin, CodeRoot: cfg.CodeRoot, DataDir: cfg.DataDir, ServerDir: serverDir}
 	a.Reviews = review.New(review.Deps{
 		Pool: a.Pool, Gh: a.GhCli, Runs: a.Runs, Workers: a.Workers, Settings: a.Settings,
-		Prompts: a.Prompts, Gate: a.Gate, DataDir: cfg.DataDir, Log: log,
-		Git: &gitx.Manager{GitBin: cfg.GitBin, GhBin: cfg.GhBin, CodeRoot: cfg.CodeRoot, DataDir: cfg.DataDir,
-			ServerDir: serverDir},
+		Prompts: a.Prompts, Gate: a.Gate, DataDir: cfg.DataDir, Log: log, Git: a.Git,
 	})
 
 	// Live update stream. It starts with the other background work in StartBackground.
@@ -235,6 +248,18 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	// Session collector. It starts only when the caller calls a.Sessions.Start.
 	a.Sessions = &sessions.Service{Pool: a.Pool, Collector: &sessions.Collector{
 		Pool: a.Pool, Dir: cfg.ClaudeProjectsDir, GitBin: cfg.GitBin, Log: log}}
+
+	// The dispatcher and the tool endpoint its workers report through.
+	if err := a.Pool.QueryRow(ctx, `SELECT secret FROM server_credentials WHERE name = $1`, DispatcherCredential).
+		Scan(&a.DispatcherKey); err != nil {
+		return nil, fmt.Errorf("load dispatcher credential: %w", err)
+	}
+	key := func() []byte { return a.DispatcherKey }
+	a.Leases = &dispatch.Leases{Redis: a.Redis}
+	a.Tools = &dispatch.Tools{Pool: a.Pool, Engine: a.Engine, Leases: a.Leases, Settings: a.Settings, Git: a.Git, Key: key}
+	a.Dispatcher = &dispatch.Dispatcher{Pool: a.Pool, Engine: a.Engine, Runs: a.Runs, Workers: a.Workers, Settings: a.Settings,
+		Prompts: a.Prompts, Git: a.Git, Leases: a.Leases, Hub: a.Activity, Key: key, MCPURL: "http://" + cfg.Addr + "/mcp",
+		MCPKey: cfg.MCPAPIKey, DataDir: cfg.DataDir, Log: log}
 
 	// GitHub Projects sync, read-only. It starts with the other background work.
 	a.Sync = &ghsync.Service{Pool: a.Pool, Gh: a.GhCli, Settings: a.Settings, Log: log}
@@ -252,6 +277,7 @@ func (a *App) StartBackground(ctx context.Context) {
 	a.Reviews.Start(bctx)
 	a.Sessions.Start(bctx)
 	a.Sync.Start(bctx)
+	a.Dispatcher.Start(bctx)
 	a.Activity.Start(bctx, &a.background)
 	a.background.Add(1)
 	go func() {
@@ -276,6 +302,9 @@ func (a *App) Close() {
 		a.stopBackground()
 	}
 	a.background.Wait()
+	if a.Dispatcher != nil {
+		a.Dispatcher.Stop()
+	}
 	if a.Sync != nil {
 		a.Sync.Stop()
 	}
