@@ -25,6 +25,7 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/config"
 	"github.com/madamkiwi/daftpunk/internal/db"
 	"github.com/madamkiwi/daftpunk/internal/ghcli"
+	"github.com/madamkiwi/daftpunk/internal/ghsync"
 	"github.com/madamkiwi/daftpunk/internal/gitx"
 	"github.com/madamkiwi/daftpunk/internal/harness"
 	"github.com/madamkiwi/daftpunk/internal/progress"
@@ -62,6 +63,7 @@ type App struct {
 	Reviews  *review.Service
 	Sessions *sessions.Service
 	Activity *activity.Hub
+	Sync     *ghsync.Service
 	Gh       toolcheck.GhStatus
 	Claude   toolcheck.ClaudeStatus
 	Log      *slog.Logger
@@ -223,18 +225,22 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	a.Sessions = &sessions.Service{Pool: a.Pool, Collector: &sessions.Collector{
 		Pool: a.Pool, Dir: cfg.ClaudeProjectsDir, GitBin: cfg.GitBin, Log: log}}
 
+	// GitHub Projects sync, read-only. It starts with the other background work.
+	a.Sync = &ghsync.Service{Pool: a.Pool, Gh: a.GhCli, Settings: a.Settings, Log: log}
+
 	ok = true
 	return a, nil
 }
 
 // StartBackground starts everything that runs on its own: the review queue and intake, the
-// session collector, the activity stream, and a progress pulse that tells browsers to refresh
+// session collector, the GitHub Projects sync, the activity stream, and a progress pulse that tells browsers to refresh
 // live runs every two seconds while any run is attached.
 func (a *App) StartBackground(ctx context.Context) {
 	bctx, cancel := context.WithCancel(ctx)
 	a.stopBackground = cancel
 	a.Reviews.Start(bctx)
 	a.Sessions.Start(bctx)
+	a.Sync.Start(bctx)
 	a.Activity.Start(bctx, &a.background)
 	a.background.Add(1)
 	go func() {
@@ -259,6 +265,9 @@ func (a *App) Close() {
 		a.stopBackground()
 	}
 	a.background.Wait()
+	if a.Sync != nil {
+		a.Sync.Stop()
+	}
 	if a.Sessions != nil {
 		a.Sessions.Stop()
 	}

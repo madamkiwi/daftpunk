@@ -1,0 +1,325 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, ticketStates, unwrap, type Project, type ProjectRef } from "../api/client";
+import { Badge, Hint } from "../components/Badge";
+import { Ago } from "../components/Refs";
+
+const sameRef = (a: ProjectRef, b: ProjectRef) => a.owner.toLowerCase() === b.owner.toLowerCase() && a.number === b.number;
+
+// useFollowed reads and changes github.projects in settings. Following a project only changes
+// daftpunk's own settings; nothing is written to GitHub.
+function useFollowed() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const followed: ProjectRef[] = settings.data?.settings?.github?.projects ?? [];
+  const save = useMutation({
+    mutationFn: (projects: ProjectRef[]) => unwrap(api.PATCH("/settings", { body: { github: { projects } } })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["settings"] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["sync"] });
+    },
+  });
+  return {
+    followed,
+    loading: settings.isLoading,
+    error: save.error,
+    follow: (r: ProjectRef) => save.mutate([...followed.filter((f) => !sameRef(f, r)), r]),
+    unfollow: (r: ProjectRef) => save.mutate(followed.filter((f) => !sameRef(f, r))),
+    pending: save.isPending,
+  };
+}
+
+function Available({ f }: { f: ReturnType<typeof useFollowed> }) {
+  const [open, setOpen] = useState(false);
+  const [owner, setOwner] = useState("");
+  const [number, setNumber] = useState("");
+  const list = useQuery({
+    queryKey: ["github", "available"],
+    queryFn: () => unwrap(api.GET("/github/projects")),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn" onClick={() => setOpen(!open)}>
+          {open ? "Hide projects you can follow" : "Show projects you can follow"}
+        </button>
+        <form
+          className="flex items-center gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = Number(number);
+            if (owner.trim() && n > 0) {
+              f.follow({ owner: owner.trim(), number: n });
+              setOwner("");
+              setNumber("");
+            }
+          }}
+        >
+          <input
+            value={owner}
+            onChange={(e) => setOwner(e.target.value)}
+            placeholder="owner"
+            aria-label="Project owner"
+            className="w-32 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-white/85 outline-none focus:border-accent/50"
+          />
+          <input
+            value={number}
+            onChange={(e) => setNumber(e.target.value.replace(/\D/g, ""))}
+            placeholder="number"
+            aria-label="Project number"
+            className="w-20 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-white/85 outline-none focus:border-accent/50"
+          />
+          <button className="btn" disabled={!owner.trim() || !number || f.pending}>
+            Follow
+          </button>
+        </form>
+      </div>
+      {open && list.isLoading && <p className="text-[12px] text-white/40">Asking GitHub…</p>}
+      {open && list.error && <p className="text-[12px] text-red-300">{String(list.error.message)}</p>}
+      {open && list.data && (
+        <ul className="divide-y divide-white/5 rounded-md border border-white/10">
+          {list.data.length === 0 && <li className="px-3 py-2 text-[12px] text-white/40">gh can see no projects.</li>}
+          {list.data.map((p) => {
+            const on = f.followed.some((r) => sameRef(r, p));
+            return (
+              <li key={`${p.owner}/${p.number}`} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12.5px]">
+                <a className="text-white/85 hover:text-accent" href={p.url} target="_blank" rel="noreferrer">
+                  {p.title}
+                </a>
+                <span className="font-mono text-[11px] text-white/40">
+                  {p.owner}/{p.number}
+                </span>
+                {p.closed && <Badge value="closed" meaning="neutral" />}
+                <button
+                  className={`btn ml-auto ${on ? "" : "btn-accent"}`}
+                  disabled={f.pending}
+                  onClick={() => (on ? f.unfollow(p) : f.follow({ owner: p.owner, number: p.number }))}
+                >
+                  {on ? "Unfollow" : "Follow"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Mapping lets the operator correct which ticket state each Status option means. It keeps its own
+// draft until saved, so a live refresh never discards an edit in progress.
+function Mapping({ p }: { p: Project }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const current = draft ?? p.stateMap;
+  const save = useMutation({
+    mutationFn: (stateMap: Record<string, string>) =>
+      unwrap(
+        api.PATCH("/projects/{projectId}", {
+          params: { path: { projectId: p.id } },
+          body: { stateMap: stateMap as Record<string, Project["statusOptions"][number]["state"]> },
+        }),
+      ),
+    onSuccess: () => {
+      setDraft(null);
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+  const primary = useMutation({
+    mutationFn: (primaryRepo: string) =>
+      unwrap(api.PATCH("/projects/{projectId}", { params: { path: { projectId: p.id } }, body: { primaryRepo } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }),
+  });
+
+  if (p.statusOptions.length === 0) {
+    return <p className="text-[12px] text-white/40">This project has no Status field, so every open issue is a draft ticket.</p>;
+  }
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <div className="label">Status option → ticket state</div>
+        <table className="text-[12.5px]">
+          <tbody>
+            {p.statusOptions.map((o) => {
+              return (
+                <tr key={o.name}>
+                  <td className="py-0.5 pr-3 text-white/80">{o.name}</td>
+                  <td className="py-0.5 pr-2">
+                    <select
+                      value={current[o.name] ?? ""}
+                      onChange={(e) => {
+                        const next = { ...current };
+                        if (e.target.value) next[o.name] = e.target.value;
+                        else delete next[o.name];
+                        setDraft(next);
+                      }}
+                      aria-label={`State for ${o.name}`}
+                      className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 text-[12px] text-white/80"
+                    >
+                      <option value="">{o.corrected ? "automatic, by name" : `automatic (${o.state.replaceAll("_", " ")})`}</option>
+                      {ticketStates.map((s) => (
+                        <option key={s} value={s}>
+                          {s.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="py-0.5">
+                    {!o.recognised && !o.corrected && (
+                      <Hint text="This name matched no known meaning, so it falls back to draft. Choose a state if that is wrong.">
+                        <span className="text-[11px] text-amber-200">not recognised</span>
+                      </Hint>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="text-[11px] text-white/35">A closed issue is always closed, whatever its Status.</p>
+        {draft && (
+          <div className="flex gap-1.5">
+            <button className="btn btn-accent" disabled={save.isPending} onClick={() => save.mutate(draft)}>
+              Save mapping
+            </button>
+            <button className="btn" onClick={() => setDraft(null)}>
+              Discard
+            </button>
+          </div>
+        )}
+        {save.error && <p className="text-[12px] text-red-300">{String(save.error.message)}</p>}
+      </div>
+
+      {p.repos.length > 0 && (
+        <div className="space-y-1">
+          <div className="label">Primary repository</div>
+          <select
+            value={p.repos.find((r) => r.primary) ? `${p.repos.find((r) => r.primary)!.owner}/${p.repos.find((r) => r.primary)!.name}` : ""}
+            onChange={(e) => primary.mutate(e.target.value)}
+            aria-label="Primary repository"
+            className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 text-[12px] text-white/80"
+          >
+            {p.repos.map((r) => (
+              <option key={`${r.owner}/${r.name}`} value={`${r.owner}/${r.name}`}>
+                {r.owner}/{r.name} ({r.issueCount} {r.issueCount === 1 ? "issue" : "issues"})
+              </option>
+            ))}
+          </select>
+          {primary.error && <p className="text-[12px] text-red-300">{String(primary.error.message)}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProjectCard({ p, f, error }: { p: Project; f: ReturnType<typeof useFollowed>; error?: string }) {
+  const [showMap, setShowMap] = useState(false);
+  const open = Object.entries(p.counts)
+    .filter(([k]) => k !== "closed" && k !== "removed" && k !== "drafts")
+    .reduce((n, [, v]) => n + v, 0);
+  const unrecognised = p.statusOptions.filter((o) => !o.recognised && !o.corrected).length;
+  return (
+    <li className="space-y-2 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <a className="text-[13px] font-medium text-white/90 hover:text-accent" href={p.url} target="_blank" rel="noreferrer">
+          {p.title}
+        </a>
+        <span className="font-mono text-[11px] text-white/40">
+          {p.owner}/{p.number}
+        </span>
+        {p.closed && <Badge value="closed on GitHub" meaning="neutral" />}
+        <Badge value="dispatch off" meaning="neutral" title="Dispatch arrives with the dispatcher. Every project starts with it off." />
+        {unrecognised > 0 && <Badge value={`${unrecognised} status ${unrecognised === 1 ? "option" : "options"} not recognised`} meaning="attention" />}
+        <button className="btn ml-auto" onClick={() => setShowMap(!showMap)}>
+          {showMap ? "Hide mapping" : "State mapping"}
+        </button>
+        <button className="btn" disabled={f.pending} onClick={() => f.unfollow(p)}>
+          Unfollow
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-white/50">
+        <span>{open} open</span>
+        <span>{p.counts.closed ?? 0} closed</span>
+        <span>{p.counts.drafts ?? 0} draft items</span>
+        {(p.counts.removed ?? 0) > 0 && <span>{p.counts.removed} removed from the project</span>}
+        <span>
+          synced <Ago at={p.lastSyncedAt} />
+        </span>
+      </div>
+      {(error || p.syncError) && <p className="text-[12px] text-red-300">Last read failed: {error || p.syncError}</p>}
+      {showMap && <Mapping p={p} />}
+    </li>
+  );
+}
+
+function GitHubProjects() {
+  const qc = useQueryClient();
+  const f = useFollowed();
+  const projects = useQuery({ queryKey: ["projects", "list"], queryFn: () => unwrap(api.GET("/projects")) });
+  const status = useQuery({ queryKey: ["sync", "status"], queryFn: () => unwrap(api.GET("/github/sync")) });
+  const run = useMutation({
+    mutationFn: () => unwrap(api.POST("/github/sync")),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sync"] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+  const errorFor = (owner: string, number: number) =>
+    status.data?.find((s) => sameRef(s, { owner, number }))?.error || undefined;
+  // A followed project that has never been read has no project row yet; show its status alone.
+  const unread = f.followed.filter((r) => !projects.data?.some((p) => sameRef(p, r)));
+
+  return (
+    <section className="panel space-y-3 p-3">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className="text-[14px] font-semibold text-white/90">GitHub Projects</h2>
+        <span className="text-[12px] text-white/40">
+          Followed projects are read every minute. Their issues become tickets. Nothing is written to GitHub.
+        </span>
+        <button className="btn ml-auto" disabled={run.isPending || f.followed.length === 0} onClick={() => run.mutate()}>
+          {run.isPending ? "Reading…" : "Sync now"}
+        </button>
+      </div>
+      {run.error && <p className="text-[12px] text-red-300">{String(run.error.message)}</p>}
+      {f.error && <p className="text-[12px] text-red-300">{String(f.error.message)}</p>}
+
+      {(projects.data?.length ?? 0) + unread.length === 0 && !f.loading && (
+        <p className="text-[12px] text-white/45">No projects followed yet.</p>
+      )}
+      <ul className="divide-y divide-white/5 rounded-md border border-white/10 empty:hidden">
+        {projects.data?.map((p) => <ProjectCard key={p.id} p={p} f={f} error={errorFor(p.owner, p.number)} />)}
+        {unread.map((r) => {
+          const err = errorFor(r.owner, r.number);
+          return (
+            <li key={`${r.owner}/${r.number}`} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-[12.5px]">
+              <span className="font-mono text-white/70">
+                {r.owner}/{r.number}
+              </span>
+              {err ? <span className="text-red-300">Could not read it: {err}</span> : <span className="text-white/40">Waiting for the first read…</span>}
+              <button className="btn ml-auto" disabled={f.pending} onClick={() => f.unfollow(r)}>
+                Unfollow
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <Available f={f} />
+    </section>
+  );
+}
+
+export function SettingsPage() {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-baseline justify-between">
+        <h1 className="text-[16px] font-semibold text-white/90">Settings</h1>
+        <span className="text-[12px] text-white/40">Other sections arrive with the stages that use them.</span>
+      </div>
+      <GitHubProjects />
+    </div>
+  );
+}

@@ -10,7 +10,8 @@ const topicQueries: Record<string, string[]> = {
   runs: ["runs", "overview", "reviews"],
   feedback: ["feedback", "overview"],
   sessions: ["sessions"],
-  settings: ["settings", "overview"],
+  settings: ["settings", "overview", "projects", "sync"],
+  tickets: ["tickets", "projects", "sync"],
 };
 
 type Status = "connecting" | "live" | "reconnecting";

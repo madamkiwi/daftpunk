@@ -7,7 +7,7 @@ needs a human.
 
 ## Status
 
-Stages 1 to 6 of 9 are built:
+Stages 1 to 7 of 9 are built:
 
 1. **Server.** The server only listens on the loopback address. Database migrations run at
    startup, and only one server can use a given database at a time.
@@ -66,15 +66,34 @@ Stages 1 to 6 of 9 are built:
      nothing polls, and a refresh never clears text you are typing. Other pages arrive with
      their stages.
 
+7. **GitHub Issues and Projects sync, read-only.** You choose GitHub Projects to follow on the
+   settings page (stored in `github.projects`). Each is read every minute and becomes a project
+   with dispatch off. Nothing is written to GitHub.
+   - Every issue on a followed project becomes a ticket with its title, body, assignees, labels,
+     project field values, parent issue, and GitHub's blocked-by relationships. Draft items are
+     listed too but are never dispatched. Pull requests on the board are not tickets.
+   - The ticket's state comes from the Status field, by option name: to-do and backlog names
+     are draft, in-progress names are executing, names containing review, QA, or verify are
+     awaiting validation, and done names are closed. A closed issue is always closed. You can
+     correct the mapping for each option per project; names that match nothing are flagged.
+   - Priority comes from a Priority field (`0`, `P1 - high`, `Urgent`, and so on), then from
+     labels such as `P1`, and defaults to P2. The type comes from the issue type, then from
+     labels such as `bug` and `spike`, and defaults to task.
+   - A ticket's state changes only when GitHub's Status or open-or-closed state differs from
+     what the previous read saw, so a value daftpunk wrote itself (from stage 9) never moves a
+     ticket back. Unchanged items are not rewritten, and items that leave the project are
+     marked as removed rather than deleted.
+
 Before building a later stage, read its section in `docs/design-rules.md`.
 
-GitHub Issues and Projects sync (stage 7) comes next.
+Tickets, the workflow engine, the dispatcher, and the merge loop (stage 8) come next.
 
 ## Requirements
 
 - Go 1.25 or newer
 - Docker, which runs Postgres and Redis
-- `gh`, signed in with the `repo`, `read:org`, and `project` scopes. Older releases such as 2.16
+- `gh`, signed in with the `repo`, `read:org`, and `project` scopes (`read:project` is enough
+  until stage 9 writes to projects). Older releases such as 2.16
   work. Repositories are cloned over HTTPS using `gh`'s own sign-in, so no SSH key is needed.
 - `claude`, signed in
 

@@ -23,6 +23,22 @@ type Settings struct {
 	Feedback        FeedbackSettings  `json:"feedback"`
 	TaskAssignments map[string]string `json:"taskAssignments"`
 	Delivery        DeliverySettings  `json:"delivery"`
+	GitHub          GitHubSettings    `json:"github"`
+}
+
+// GitHubSettings controls the GitHub Issues and Projects sync. It only reads in this stage.
+type GitHubSettings struct {
+	// Projects lists the GitHub Projects to follow. Each becomes a daftpunk project with
+	// dispatch off, and its items are copied onto tickets.
+	Projects []ProjectRef `json:"projects"`
+	// PollSeconds is how often followed projects are read.
+	PollSeconds int `json:"pollSeconds"`
+}
+
+// ProjectRef names a GitHub Project by its owner (an organisation or user login) and number.
+type ProjectRef struct {
+	Owner  string `json:"owner"`
+	Number int    `json:"number"`
 }
 
 type HarnessSettings struct {
@@ -143,6 +159,7 @@ func (d Defaults) settings() Settings {
 		},
 		TaskAssignments: ta,
 		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
+		GitHub:          GitHubSettings{Projects: []ProjectRef{}, PollSeconds: 60},
 	}
 }
 
@@ -173,6 +190,20 @@ func (s Settings) Validate() error {
 	}
 	if s.Review.ReReview.WatchDays < 1 {
 		problems = append(problems, "review.reReview.watchDays must be at least 1")
+	}
+	if s.GitHub.PollSeconds < 30 {
+		problems = append(problems, "github.pollSeconds must be at least 30")
+	}
+	seen := map[string]bool{}
+	for _, p := range s.GitHub.Projects {
+		key := strings.ToLower(p.Owner) + "/" + fmt.Sprint(p.Number)
+		switch {
+		case p.Owner == "" || strings.ContainsAny(p.Owner, "/ ") || p.Number < 1:
+			problems = append(problems, fmt.Sprintf("github.projects: %q number %d is not a project", p.Owner, p.Number))
+		case seen[key]:
+			problems = append(problems, fmt.Sprintf("github.projects: %s is listed twice", key))
+		}
+		seen[key] = true
 	}
 	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
 		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)
@@ -312,6 +343,8 @@ func clone(s Settings) Settings {
 		ta[k] = v
 	}
 	s.TaskAssignments = ta
+	s.GitHub.Projects = append([]ProjectRef{}, s.GitHub.Projects...)
+	s.Review.Intake.Repos = append([]string(nil), s.Review.Intake.Repos...)
 	return s
 }
 

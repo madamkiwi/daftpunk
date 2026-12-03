@@ -1,10 +1,12 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 
 // One badge pattern, one colour per meaning, used for every status on every page.
-type Meaning = "active" | "waiting" | "done" | "failed" | "attention" | "neutral";
+// "progress" is a ticket's position on the board. It is not live work, so it has no pulse.
+type Meaning = "active" | "progress" | "waiting" | "done" | "failed" | "attention" | "neutral";
 
 const colours: Record<Meaning, string> = {
   active: "border-accent/50 bg-accent/10 text-accent",
+  progress: "border-sky-300/40 bg-sky-300/10 text-sky-200",
   waiting: "border-amber-300/40 bg-amber-300/10 text-amber-200",
   done: "border-emerald-300/30 bg-emerald-300/5 text-emerald-200/80",
   failed: "border-red-400/50 bg-red-400/10 text-red-300",
@@ -28,6 +30,13 @@ const meaningOf: Record<string, Meaning> = {
   CHANGES_REQUESTED: "failed",
   needs_attention: "attention",
   unknown: "attention",
+  draft: "neutral",
+  planning: "progress",
+  awaiting_input: "attention",
+  executing: "progress",
+  awaiting_validation: "progress",
+  validated: "done",
+  closed: "done",
   P0: "failed",
   P1: "attention",
   P2: "waiting",

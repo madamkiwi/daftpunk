@@ -11,6 +11,8 @@
 #   requests.N.json     review-request timeline events for pull request N (GraphQL)
 #   watch.N.json        state of pull request N for the re-review watcher (GraphQL)
 #   reviews.N.json      reviews on pull request N (default: one comment from alice)
+#   project.json        answer to the GitHub Project read (GraphQL; default: not found)
+#   projects.json       answer to the list of projects the operator can follow (GraphQL)
 # Behaviour switches:
 #   FAKE_GH_LOGIN             login returned by `gh api user` (default: operator)
 #   FAKE_GH_FAIL_DISCUSSION   1 to make every discussion fetch fail
@@ -55,6 +57,16 @@ case "${1:-} ${2:-}" in
   "api graphql")
     n=""
     for a in "$@"; do [[ "$a" == number=* ]] && n="${a#number=}"; done
+    if [[ "$*" == *ProjectV2Owner* ]]; then
+      if [[ -f "$dir/project.json" ]]; then cat "$dir/project.json"
+      else echo '{"data":{"repositoryOwner":null}}'; fi
+      exit 0
+    fi
+    if [[ "$*" == *"organizations(first"* ]]; then
+      if [[ -f "$dir/projects.json" ]]; then cat "$dir/projects.json"
+      else echo '{"data":{"viewer":{"login":"operator","projectsV2":{"nodes":[]},"organizations":{"nodes":[]}}}}'; fi
+      exit 0
+    fi
     if [[ "$*" == *ReviewRequestedEvent* ]]; then
       if [[ -f "$dir/requests.$n.json" ]]; then cat "$dir/requests.$n.json"
       else echo '{"data":{"repository":{"pullRequest":{"timelineItems":{"nodes":[]}}}}}'; fi
