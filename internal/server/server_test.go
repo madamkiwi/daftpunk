@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -279,5 +281,71 @@ func TestReviewEndpoints(t *testing.T) {
 	}
 	if code, _ := c.do("GET", "/api/v1/reviews/00000000-0000-0000-0000-000000000000", "", h); code != 404 {
 		t.Fatalf("missing review: %d", code)
+	}
+}
+
+func TestProjectAndTicketEndpoints(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FAKE_GH_DIR", dir)
+	project := `{"data":{"repositoryOwner":{"__typename":"User","projectV2":{"id":"PVT_5","title":"Board","url":"u","closed":false,
+		"fields":{"nodes":[{"__typename":"ProjectV2SingleSelectField","id":"F","name":"Status","options":[{"id":"1","name":"Parked"}]}]},
+		"items":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+			{"id":"PVTI_1","type":"ISSUE","isArchived":false,"fieldValues":{"nodes":[{"name":"Parked","field":{"name":"Status"}}]},
+			 "content":{"__typename":"Issue","id":"I_1","number":3,"title":"Fix the thing","body":"Body text","url":"https://github.com/acme/widgets/issues/3",
+				"state":"OPEN","stateReason":null,"updatedAt":"2026-12-01T00:00:00Z","repository":{"owner":{"login":"acme"},"name":"widgets"},
+				"issueType":null,"assignees":{"nodes":[]},"labels":{"nodes":[{"name":"bug"}]},"parent":null,"blockedBy":{"nodes":[]}}}]}}}}}`
+	if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte(project), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := start(t, testutil.NewDatabase(t))
+	defer app.Close()
+	c := newClient(t, app)
+	h := map[string]string{"Host": "localhost:8090"}
+
+	if code, body := c.do("PATCH", "/api/v1/settings", `{"github":{"projects":[{"owner":"acme","number":0}]}}`, h); code != 400 {
+		t.Fatalf("a bad project reference is refused: %d %s", code, body)
+	}
+	if code, body := c.do("PATCH", "/api/v1/settings", `{"github":{"projects":[{"owner":"acme","number":5}]}}`, h); code != 200 {
+		t.Fatalf("follow: %d %s", code, body)
+	}
+	if code, body := c.do("POST", "/api/v1/github/sync", "", h); code != 200 || !strings.Contains(body, `"failed":0`) {
+		t.Fatalf("sync: %d %s", code, body)
+	}
+	code, body := c.do("GET", "/api/v1/projects", "", h)
+	var ps []struct {
+		ID              string `json:"id"`
+		DispatchEnabled bool   `json:"dispatchEnabled"`
+	}
+	_ = json.Unmarshal([]byte(body), &ps)
+	if code != 200 || len(ps) != 1 || ps[0].DispatchEnabled {
+		t.Fatalf("projects: %d %s", code, body)
+	}
+	code, body = c.do("GET", "/api/v1/tickets?state=draft", "", h)
+	var ts []struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal([]byte(body), &ts)
+	if code != 200 || len(ts) != 1 || ts[0].Type != "bug" {
+		t.Fatalf("tickets: %d %s", code, body)
+	}
+	if code, body := c.do("GET", "/api/v1/tickets/"+ts[0].ID, "", h); code != 200 || !strings.Contains(body, `"body":"Body text"`) {
+		t.Fatalf("ticket: %d %s", code, body)
+	}
+	if code, _ := c.do("GET", "/api/v1/tickets?state=finished", "", h); code != 400 {
+		t.Fatalf("an unknown state filter is refused: %d", code)
+	}
+	if code, _ := c.do("PATCH", "/api/v1/projects/"+ps[0].ID, `{"stateMap":{"Parked":"finished"}}`, h); code != 400 {
+		t.Fatalf("an unknown state in the mapping is refused: %d", code)
+	}
+	if code, body := c.do("PATCH", "/api/v1/projects/"+ps[0].ID, `{"stateMap":{"Parked":"awaiting_input"}}`, h); code != 200 ||
+		!strings.Contains(body, `"state":"awaiting_input","corrected":true`) {
+		t.Fatalf("correct the mapping: %d %s", code, body)
+	}
+	if code, body := c.do("GET", "/api/v1/tickets/"+ts[0].ID, "", h); !strings.Contains(body, `"state":"awaiting_input"`) {
+		t.Fatalf("the correction re-maps the ticket: %d %s", code, body)
+	}
+	if code, _ := c.do("GET", "/api/v1/tickets/00000000-0000-0000-0000-000000000000", "", h); code != 404 {
+		t.Fatalf("missing ticket: %d", code)
 	}
 }

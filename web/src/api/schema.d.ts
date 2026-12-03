@@ -426,7 +426,7 @@ export interface paths {
         /**
          * Live update stream (server-sent events)
          * @description One connection per browser. Each event is named "topics" and its data is a comma-separated
-         *     list of topic names (feedback, reviews, runs, sessions, settings) whose data changed. Events
+         *     list of topic names (feedback, reviews, runs, sessions, settings, tickets) whose data changed. Events
          *     never carry data and there is no replay; on reconnect, refetch what is shown. A comment line
          *     is sent every 25 seconds to keep the connection open.
          *
@@ -449,6 +449,124 @@ export interface paths {
         };
         /** The global tray, the same on every page */
         get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/github/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GitHub Projects the operator can follow (their own and their organisations')
+         * @description Read live from GitHub through gh. Follow one by adding it to github.projects in settings.
+         */
+        get: operations["listAvailableProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/github/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last read of each followed GitHub Project */
+        get: operations["getSyncStatus"];
+        put?: never;
+        /**
+         * Read every followed GitHub Project now
+         * @description Reads only. Nothing is written to GitHub.
+         */
+        post: operations["runSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Followed GitHub Projects with ticket counts and their state mapping */
+        get: operations["listProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct the state mapping or choose the primary repository
+         * @description Changes only the fields sent. Nothing is written to GitHub.
+         */
+        patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tickets copied from followed GitHub Projects
+         * @description Open tickets first, then by priority. Tickets whose item left the project are left out unless removed is true.
+         */
+        get: operations["listTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getTicket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -588,6 +706,145 @@ export interface components {
                 baseBranch?: string;
                 maxBranchAgeHours?: number;
             };
+            /** @description GitHub Issues and Projects sync. Reads only in this stage. */
+            github?: {
+                /** @description GitHub Projects to follow. Each becomes a project with dispatch off. */
+                projects?: components["schemas"]["ProjectRef"][];
+                /** @description How often followed projects are read (default 60). */
+                pollSeconds?: number;
+            };
+        };
+        ProjectRef: {
+            /** @description Organisation or user login. */
+            owner: string;
+            number: number;
+        };
+        AvailableProject: {
+            owner: string;
+            number: number;
+            title: string;
+            url: string;
+            closed: boolean;
+        };
+        SyncStatus: {
+            owner: string;
+            number: number;
+            /**
+             * Format: date-time
+             * @description Null until the first attempt since the server started.
+             */
+            lastAttempt: string | null;
+            /** @description Empty when the last read worked. */
+            error: string;
+        };
+        SyncPass: {
+            projects: number;
+            failed: number;
+            /** @description Tickets created */
+            changed: number;
+        };
+        /** @enum {string} */
+        TicketState: "draft" | "planning" | "awaiting_input" | "executing" | "awaiting_validation" | "validated" | "closed";
+        StatusOption: {
+            name: string;
+            state: components["schemas"]["TicketState"];
+            /** @description The operator set this option's state. */
+            corrected: boolean;
+            /** @description False when the name matched nothing and fell back to draft. */
+            recognised: boolean;
+        };
+        ProjectRepo: {
+            owner: string;
+            name: string;
+            issueCount: number;
+            primary: boolean;
+        };
+        Project: {
+            id: string;
+            owner: string;
+            number: number;
+            title: string;
+            url: string;
+            closed: boolean;
+            followed: boolean;
+            /** @description Always false until the dispatcher arrives. */
+            dispatchEnabled: boolean;
+            statusOptions: components["schemas"]["StatusOption"][];
+            /** @description The operator's corrections by option name. */
+            stateMap: {
+                [key: string]: string;
+            };
+            repos: components["schemas"]["ProjectRepo"][];
+            /** @description Tickets by state */
+            counts: {
+                [key: string]: number;
+            };
+            /** Format: date-time */
+            lastSyncedAt: string | null;
+            syncError: string;
+        };
+        ProjectPatch: {
+            /** @description Replaces the corrections. An option left out goes back to the name-based mapping. */
+            stateMap?: {
+                [key: string]: components["schemas"]["TicketState"];
+            };
+            /** @description owner/name; an empty string goes back to the automatic choice. */
+            primaryRepo?: string;
+        };
+        Ticket: {
+            id: string;
+            projectId: string;
+            projectTitle: string;
+            /**
+             * @description A draft item has no issue and is never dispatched.
+             * @enum {string}
+             */
+            kind: "issue" | "draft";
+            repoOwner: string;
+            repoName: string;
+            issueNumber: number | null;
+            url: string;
+            title: string;
+            /** @description open or closed; empty for a draft item. */
+            issueState: string;
+            stateReason: string;
+            /** @description The Status field option on GitHub. */
+            statusOption: string;
+            state: components["schemas"]["TicketState"];
+            /** @enum {string} */
+            priority: "P0" | "P1" | "P2" | "P3";
+            type: string;
+            assignees: string[];
+            labels: string[];
+            fields: {
+                [key: string]: string;
+            };
+            /** @description The parent issue as owner/repo#number */
+            parentRef: string;
+            archived: boolean;
+            /** @description The item is no longer on the project. */
+            removed: boolean;
+            /** @description How many blocking issues are still open. */
+            blockedByOpen: number;
+            /** Format: date-time */
+            githubUpdatedAt: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        Dependency: {
+            owner: string;
+            repo: string;
+            number: number;
+            state: string;
+            title: string;
+            url: string;
+            /** @description Set when the issue is a ticket here. */
+            ticketId: string | null;
+        };
+        TicketDetail: components["schemas"]["Ticket"] & {
+            body: string;
+            blockedBy: components["schemas"]["Dependency"][];
+            blocks: components["schemas"]["Dependency"][];
         };
         WorkerInput: {
             name: string;
@@ -958,6 +1215,15 @@ export interface components {
         };
         /** @description The change conflicts with current state */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description GitHub could not be reached or refused the request */
+        Upstream: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1708,6 +1974,193 @@ export interface operations {
                     "application/json": components["schemas"]["Overview"];
                 };
             };
+        };
+    };
+    listAvailableProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableProject"][];
+                };
+            };
+            502: components["responses"]["Upstream"];
+        };
+    };
+    getSyncStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per followed project, in settings order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"][];
+                };
+            };
+        };
+    };
+    runSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pass result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPass"];
+                };
+            };
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                /** @description Include projects no longer followed. */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"][];
+                };
+            };
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPatch"];
+            };
+        };
+        responses: {
+            /** @description The updated project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTickets: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                state?: components["schemas"]["TicketState"];
+                kind?: "issue" | "draft";
+                /** @description Matched against title */
+                q?: string;
+                removed?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tickets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ticket"][];
+                };
+            };
+            400: components["responses"]["Invalid"];
+        };
+    };
+    getTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket with its body and dependencies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
 }

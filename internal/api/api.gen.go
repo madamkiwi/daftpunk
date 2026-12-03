@@ -76,22 +76,22 @@ func (e FindingDisposition) Valid() bool {
 
 // Defines values for FindingSeverity.
 const (
-	P0 FindingSeverity = "P0"
-	P1 FindingSeverity = "P1"
-	P2 FindingSeverity = "P2"
-	P3 FindingSeverity = "P3"
+	FindingSeverityP0 FindingSeverity = "P0"
+	FindingSeverityP1 FindingSeverity = "P1"
+	FindingSeverityP2 FindingSeverity = "P2"
+	FindingSeverityP3 FindingSeverity = "P3"
 )
 
 // Valid indicates whether the value is a known member of the FindingSeverity enum.
 func (e FindingSeverity) Valid() bool {
 	switch e {
-	case P0:
+	case FindingSeverityP0:
 		return true
-	case P1:
+	case FindingSeverityP1:
 		return true
-	case P2:
+	case FindingSeverityP2:
 		return true
-	case P3:
+	case FindingSeverityP3:
 		return true
 	default:
 		return false
@@ -292,19 +292,19 @@ func (e SessionDetailOrigin) Valid() bool {
 
 // Defines values for SessionLinkKind.
 const (
-	Issue       SessionLinkKind = "issue"
-	PullRequest SessionLinkKind = "pull_request"
-	Reference   SessionLinkKind = "reference"
+	SessionLinkKindIssue       SessionLinkKind = "issue"
+	SessionLinkKindPullRequest SessionLinkKind = "pull_request"
+	SessionLinkKindReference   SessionLinkKind = "reference"
 )
 
 // Valid indicates whether the value is a known member of the SessionLinkKind enum.
 func (e SessionLinkKind) Valid() bool {
 	switch e {
-	case Issue:
+	case SessionLinkKindIssue:
 		return true
-	case PullRequest:
+	case SessionLinkKindPullRequest:
 		return true
-	case Reference:
+	case SessionLinkKindReference:
 		return true
 	default:
 		return false
@@ -350,6 +350,123 @@ func (e SettingsDeliveryMode) Valid() bool {
 	case StreamBranch:
 		return true
 	case Trunk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketKind.
+const (
+	TicketKindDraft TicketKind = "draft"
+	TicketKindIssue TicketKind = "issue"
+)
+
+// Valid indicates whether the value is a known member of the TicketKind enum.
+func (e TicketKind) Valid() bool {
+	switch e {
+	case TicketKindDraft:
+		return true
+	case TicketKindIssue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketPriority.
+const (
+	TicketPriorityP0 TicketPriority = "P0"
+	TicketPriorityP1 TicketPriority = "P1"
+	TicketPriorityP2 TicketPriority = "P2"
+	TicketPriorityP3 TicketPriority = "P3"
+)
+
+// Valid indicates whether the value is a known member of the TicketPriority enum.
+func (e TicketPriority) Valid() bool {
+	switch e {
+	case TicketPriorityP0:
+		return true
+	case TicketPriorityP1:
+		return true
+	case TicketPriorityP2:
+		return true
+	case TicketPriorityP3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketDetailKind.
+const (
+	TicketDetailKindDraft TicketDetailKind = "draft"
+	TicketDetailKindIssue TicketDetailKind = "issue"
+)
+
+// Valid indicates whether the value is a known member of the TicketDetailKind enum.
+func (e TicketDetailKind) Valid() bool {
+	switch e {
+	case TicketDetailKindDraft:
+		return true
+	case TicketDetailKindIssue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketDetailPriority.
+const (
+	TicketDetailPriorityP0 TicketDetailPriority = "P0"
+	TicketDetailPriorityP1 TicketDetailPriority = "P1"
+	TicketDetailPriorityP2 TicketDetailPriority = "P2"
+	TicketDetailPriorityP3 TicketDetailPriority = "P3"
+)
+
+// Valid indicates whether the value is a known member of the TicketDetailPriority enum.
+func (e TicketDetailPriority) Valid() bool {
+	switch e {
+	case TicketDetailPriorityP0:
+		return true
+	case TicketDetailPriorityP1:
+		return true
+	case TicketDetailPriorityP2:
+		return true
+	case TicketDetailPriorityP3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketState.
+const (
+	TicketStateAwaitingInput      TicketState = "awaiting_input"
+	TicketStateAwaitingValidation TicketState = "awaiting_validation"
+	TicketStateClosed             TicketState = "closed"
+	TicketStateDraft              TicketState = "draft"
+	TicketStateExecuting          TicketState = "executing"
+	TicketStatePlanning           TicketState = "planning"
+	TicketStateValidated          TicketState = "validated"
+)
+
+// Valid indicates whether the value is a known member of the TicketState enum.
+func (e TicketState) Valid() bool {
+	switch e {
+	case TicketStateAwaitingInput:
+		return true
+	case TicketStateAwaitingValidation:
+		return true
+	case TicketStateClosed:
+		return true
+	case TicketStateDraft:
+		return true
+	case TicketStateExecuting:
+		return true
+	case TicketStatePlanning:
+		return true
+	case TicketStateValidated:
 		return true
 	default:
 		return false
@@ -458,6 +575,33 @@ func (e ListSessionsParamsOrigin) Valid() bool {
 	}
 }
 
+// Defines values for ListTicketsParamsKind.
+const (
+	ListTicketsParamsKindDraft ListTicketsParamsKind = "draft"
+	ListTicketsParamsKindIssue ListTicketsParamsKind = "issue"
+)
+
+// Valid indicates whether the value is a known member of the ListTicketsParamsKind enum.
+func (e ListTicketsParamsKind) Valid() bool {
+	switch e {
+	case ListTicketsParamsKindDraft:
+		return true
+	case ListTicketsParamsKindIssue:
+		return true
+	default:
+		return false
+	}
+}
+
+// AvailableProject defines model for AvailableProject.
+type AvailableProject struct {
+	Closed bool   `json:"closed"`
+	Number int    `json:"number"`
+	Owner  string `json:"owner"`
+	Title  string `json:"title"`
+	Url    string `json:"url"`
+}
+
 // ClaudeStatus defines model for ClaudeStatus.
 type ClaudeStatus struct {
 	AuthMethod     *string    `json:"authMethod,omitempty"`
@@ -480,6 +624,19 @@ type CollectorPass struct {
 	// Read Files with new lines this pass.
 	Read     *int `json:"read,omitempty"`
 	Sessions *int `json:"sessions,omitempty"`
+}
+
+// Dependency defines model for Dependency.
+type Dependency struct {
+	Number int    `json:"number"`
+	Owner  string `json:"owner"`
+	Repo   string `json:"repo"`
+	State  string `json:"state"`
+
+	// TicketId Set when the issue is a ticket here.
+	TicketId *string `json:"ticketId"`
+	Title    string  `json:"title"`
+	Url      string  `json:"url"`
 }
 
 // Error defines model for Error.
@@ -656,6 +813,55 @@ type PlanUsage struct {
 	ThresholdPercent *int          `json:"thresholdPercent,omitempty"`
 	UsingOverage     *bool         `json:"usingOverage,omitempty"`
 	Windows          []UsageWindow `json:"windows"`
+}
+
+// Project defines model for Project.
+type Project struct {
+	Closed bool `json:"closed"`
+
+	// Counts Tickets by state
+	Counts map[string]int `json:"counts"`
+
+	// DispatchEnabled Always false until the dispatcher arrives.
+	DispatchEnabled bool          `json:"dispatchEnabled"`
+	Followed        bool          `json:"followed"`
+	Id              string        `json:"id"`
+	LastSyncedAt    *time.Time    `json:"lastSyncedAt"`
+	Number          int           `json:"number"`
+	Owner           string        `json:"owner"`
+	Repos           []ProjectRepo `json:"repos"`
+
+	// StateMap The operator's corrections by option name.
+	StateMap      map[string]string `json:"stateMap"`
+	StatusOptions []StatusOption    `json:"statusOptions"`
+	SyncError     string            `json:"syncError"`
+	Title         string            `json:"title"`
+	Url           string            `json:"url"`
+}
+
+// ProjectPatch defines model for ProjectPatch.
+type ProjectPatch struct {
+	// PrimaryRepo owner/name; an empty string goes back to the automatic choice.
+	PrimaryRepo *string `json:"primaryRepo,omitempty"`
+
+	// StateMap Replaces the corrections. An option left out goes back to the name-based mapping.
+	StateMap *map[string]TicketState `json:"stateMap,omitempty"`
+}
+
+// ProjectRef defines model for ProjectRef.
+type ProjectRef struct {
+	Number int `json:"number"`
+
+	// Owner Organisation or user login.
+	Owner string `json:"owner"`
+}
+
+// ProjectRepo defines model for ProjectRepo.
+type ProjectRepo struct {
+	IssueCount int    `json:"issueCount"`
+	Name       string `json:"name"`
+	Owner      string `json:"owner"`
+	Primary    bool   `json:"primary"`
 }
 
 // Prompt defines model for Prompt.
@@ -872,6 +1078,15 @@ type Settings struct {
 		Watch    *bool   `json:"watch,omitempty"`
 		WorkerId *string `json:"workerId,omitempty"`
 	} `json:"feedback,omitempty"`
+
+	// Github GitHub Issues and Projects sync. Reads only in this stage.
+	Github *struct {
+		// PollSeconds How often followed projects are read (default 60).
+		PollSeconds *int `json:"pollSeconds,omitempty"`
+
+		// Projects GitHub Projects to follow. Each becomes a project with dispatch off.
+		Projects *[]ProjectRef `json:"projects,omitempty"`
+	} `json:"github,omitempty"`
 	Harness *struct {
 		AllowOverage           *bool   `json:"allowOverage,omitempty"`
 		Bare                   *bool   `json:"bare,omitempty"`
@@ -947,6 +1162,36 @@ type SettingsEnvelope struct {
 	Stored bool `json:"stored"`
 }
 
+// StatusOption defines model for StatusOption.
+type StatusOption struct {
+	// Corrected The operator set this option's state.
+	Corrected bool   `json:"corrected"`
+	Name      string `json:"name"`
+
+	// Recognised False when the name matched nothing and fell back to draft.
+	Recognised bool        `json:"recognised"`
+	State      TicketState `json:"state"`
+}
+
+// SyncPass defines model for SyncPass.
+type SyncPass struct {
+	// Changed Tickets created
+	Changed  int `json:"changed"`
+	Failed   int `json:"failed"`
+	Projects int `json:"projects"`
+}
+
+// SyncStatus defines model for SyncStatus.
+type SyncStatus struct {
+	// Error Empty when the last read worked.
+	Error string `json:"error"`
+
+	// LastAttempt Null until the first attempt since the server started.
+	LastAttempt *time.Time `json:"lastAttempt"`
+	Number      int        `json:"number"`
+	Owner       string     `json:"owner"`
+}
+
 // SystemStatus defines model for SystemStatus.
 type SystemStatus struct {
 	Claude  ClaudeStatus `json:"claude"`
@@ -959,6 +1204,104 @@ type SystemStatus struct {
 	// Usage Plan limit and overage guard. While open is false, new runs wait; live runs continue.
 	Usage UsageGate `json:"usage"`
 }
+
+// Ticket defines model for Ticket.
+type Ticket struct {
+	Archived  bool     `json:"archived"`
+	Assignees []string `json:"assignees"`
+
+	// BlockedByOpen How many blocking issues are still open.
+	BlockedByOpen   int               `json:"blockedByOpen"`
+	Fields          map[string]string `json:"fields"`
+	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
+	Id              string            `json:"id"`
+	IssueNumber     *int              `json:"issueNumber"`
+
+	// IssueState open or closed; empty for a draft item.
+	IssueState string `json:"issueState"`
+
+	// Kind A draft item has no issue and is never dispatched.
+	Kind   TicketKind `json:"kind"`
+	Labels []string   `json:"labels"`
+
+	// ParentRef The parent issue as owner/repo#number
+	ParentRef    string         `json:"parentRef"`
+	Priority     TicketPriority `json:"priority"`
+	ProjectId    string         `json:"projectId"`
+	ProjectTitle string         `json:"projectTitle"`
+
+	// Removed The item is no longer on the project.
+	Removed     bool        `json:"removed"`
+	RepoName    string      `json:"repoName"`
+	RepoOwner   string      `json:"repoOwner"`
+	State       TicketState `json:"state"`
+	StateReason string      `json:"stateReason"`
+
+	// StatusOption The Status field option on GitHub.
+	StatusOption string    `json:"statusOption"`
+	Title        string    `json:"title"`
+	Type         string    `json:"type"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+	Url          string    `json:"url"`
+}
+
+// TicketKind A draft item has no issue and is never dispatched.
+type TicketKind string
+
+// TicketPriority defines model for Ticket.Priority.
+type TicketPriority string
+
+// TicketDetail defines model for TicketDetail.
+type TicketDetail struct {
+	Archived  bool         `json:"archived"`
+	Assignees []string     `json:"assignees"`
+	BlockedBy []Dependency `json:"blockedBy"`
+
+	// BlockedByOpen How many blocking issues are still open.
+	BlockedByOpen   int               `json:"blockedByOpen"`
+	Blocks          []Dependency      `json:"blocks"`
+	Body            string            `json:"body"`
+	Fields          map[string]string `json:"fields"`
+	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
+	Id              string            `json:"id"`
+	IssueNumber     *int              `json:"issueNumber"`
+
+	// IssueState open or closed; empty for a draft item.
+	IssueState string `json:"issueState"`
+
+	// Kind A draft item has no issue and is never dispatched.
+	Kind   TicketDetailKind `json:"kind"`
+	Labels []string         `json:"labels"`
+
+	// ParentRef The parent issue as owner/repo#number
+	ParentRef    string               `json:"parentRef"`
+	Priority     TicketDetailPriority `json:"priority"`
+	ProjectId    string               `json:"projectId"`
+	ProjectTitle string               `json:"projectTitle"`
+
+	// Removed The item is no longer on the project.
+	Removed     bool        `json:"removed"`
+	RepoName    string      `json:"repoName"`
+	RepoOwner   string      `json:"repoOwner"`
+	State       TicketState `json:"state"`
+	StateReason string      `json:"stateReason"`
+
+	// StatusOption The Status field option on GitHub.
+	StatusOption string    `json:"statusOption"`
+	Title        string    `json:"title"`
+	Type         string    `json:"type"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+	Url          string    `json:"url"`
+}
+
+// TicketDetailKind A draft item has no issue and is never dispatched.
+type TicketDetailKind string
+
+// TicketDetailPriority defines model for TicketDetail.Priority.
+type TicketDetailPriority string
+
+// TicketState defines model for TicketState.
+type TicketState string
 
 // Usage defines model for Usage.
 type Usage struct {
@@ -1040,6 +1383,9 @@ type Invalid = Error
 // NotFound defines model for NotFound.
 type NotFound = Error
 
+// Upstream defines model for Upstream.
+type Upstream = Error
+
 // ListFeedbackParams defines parameters for ListFeedback.
 type ListFeedbackParams struct {
 	Status *ListFeedbackParamsStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -1048,6 +1394,12 @@ type ListFeedbackParams struct {
 
 // ListFeedbackParamsStatus defines parameters for ListFeedback.
 type ListFeedbackParamsStatus string
+
+// ListProjectsParams defines parameters for ListProjects.
+type ListProjectsParams struct {
+	// All Include projects no longer followed.
+	All *bool `form:"all,omitempty" json:"all,omitempty"`
+}
 
 // OverridePromptJSONBody defines parameters for OverridePrompt.
 type OverridePromptJSONBody struct {
@@ -1109,6 +1461,24 @@ type AddSessionLinkJSONBody struct {
 // PatchSettingsJSONBody defines parameters for PatchSettings.
 type PatchSettingsJSONBody map[string]interface{}
 
+// ListTicketsParams defines parameters for ListTickets.
+type ListTicketsParams struct {
+	ProjectId *string                `form:"projectId,omitempty" json:"projectId,omitempty"`
+	State     *TicketState           `form:"state,omitempty" json:"state,omitempty"`
+	Kind      *ListTicketsParamsKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// Q Matched against title
+	Q       *string `form:"q,omitempty" json:"q,omitempty"`
+	Removed *bool   `form:"removed,omitempty" json:"removed,omitempty"`
+	Limit   *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListTicketsParamsKind defines parameters for ListTickets.
+type ListTicketsParamsKind string
+
+// UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
+type UpdateProjectJSONRequestBody = ProjectPatch
+
 // OverridePromptJSONRequestBody defines body for OverridePrompt for application/json ContentType.
 type OverridePromptJSONRequestBody OverridePromptJSONBody
 
@@ -1144,6 +1514,15 @@ type ServerInterface interface {
 	// AcknowledgeFeedback Mark feedback as seen, removing it from needs attention
 	// (POST /feedback/{feedbackId}/acknowledge)
 	AcknowledgeFeedback(w http.ResponseWriter, r *http.Request, feedbackId string)
+	// ListAvailableProjects GitHub Projects the operator can follow (their own and their organisations')
+	// (GET /github/projects)
+	ListAvailableProjects(w http.ResponseWriter, r *http.Request)
+	// GetSyncStatus The last read of each followed GitHub Project
+	// (GET /github/sync)
+	GetSyncStatus(w http.ResponseWriter, r *http.Request)
+	// RunSync Read every followed GitHub Project now
+	// (POST /github/sync)
+	RunSync(w http.ResponseWriter, r *http.Request)
 	// GetIntake The most recent run of the review intake watchers
 	// (GET /intake)
 	GetIntake(w http.ResponseWriter, r *http.Request)
@@ -1153,6 +1532,15 @@ type ServerInterface interface {
 	// GetOverview The global tray, the same on every page
 	// (GET /overview)
 	GetOverview(w http.ResponseWriter, r *http.Request)
+	// ListProjects Followed GitHub Projects with ticket counts and their state mapping
+	// (GET /projects)
+	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
+
+	// (GET /projects/{projectId})
+	GetProject(w http.ResponseWriter, r *http.Request, projectId string)
+	// UpdateProject Correct the state mapping or choose the primary repository
+	// (PATCH /projects/{projectId})
+	UpdateProject(w http.ResponseWriter, r *http.Request, projectId string)
 
 	// (GET /prompts)
 	ListPrompts(w http.ResponseWriter, r *http.Request)
@@ -1210,6 +1598,12 @@ type ServerInterface interface {
 	// GetSystem Tool status, harness capacity, and the plan limit and overage guard
 	// (GET /system)
 	GetSystem(w http.ResponseWriter, r *http.Request)
+	// ListTickets Tickets copied from followed GitHub Projects
+	// (GET /tickets)
+	ListTickets(w http.ResponseWriter, r *http.Request, params ListTicketsParams)
+
+	// (GET /tickets/{ticketId})
+	GetTicket(w http.ResponseWriter, r *http.Request, ticketId string)
 
 	// (GET /workers)
 	ListWorkers(w http.ResponseWriter, r *http.Request)
@@ -1336,6 +1730,48 @@ func (siw *ServerInterfaceWrapper) AcknowledgeFeedback(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListAvailableProjects operation middleware
+func (siw *ServerInterfaceWrapper) ListAvailableProjects(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAvailableProjects(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSyncStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSyncStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunSync operation middleware
+func (siw *ServerInterfaceWrapper) RunSync(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunSync(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIntake operation middleware
 func (siw *ServerInterfaceWrapper) GetIntake(w http.ResponseWriter, r *http.Request) {
 
@@ -1369,6 +1805,91 @@ func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjects operation middleware
+func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectsParams
+
+	// ------------- Optional query parameter "all" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "all", r.URL.Query(), &params.All, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "all"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "all", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjects(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProject operation middleware
+func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProject(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateProject operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProject(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1927,6 +2448,130 @@ func (siw *ServerInterfaceWrapper) GetSystem(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListTickets operation middleware
+func (siw *ServerInterfaceWrapper) ListTickets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTicketsParams
+
+	// ------------- Optional query parameter "projectId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "projectId", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "projectId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "removed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "removed", r.URL.Query(), &params.Removed, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "removed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "removed", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTickets(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTicket operation middleware
+func (siw *ServerInterfaceWrapper) GetTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWorkers operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkers(w http.ResponseWriter, r *http.Request) {
 
@@ -2184,6 +2829,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/collector", wrapper.GetCollector)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.StreamEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/overview", wrapper.GetOverview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/github/projects", wrapper.ListAvailableProjects)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/github/sync", wrapper.GetSyncStatus)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/github/sync", wrapper.RunSync)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects", wrapper.ListProjects)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{projectId}", wrapper.GetProject)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/projects/{projectId}", wrapper.UpdateProject)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets", wrapper.ListTickets)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}", wrapper.GetTicket)
 
 	return m
 }

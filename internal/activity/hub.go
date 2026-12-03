@@ -20,7 +20,7 @@ const Channel = "daftpunk_activity"
 
 // Topics are every topic a trigger can send. After the listener reconnects, all of them are
 // sent once, because changes made while it was away were missed.
-var Topics = []string{"feedback", "reviews", "runs", "sessions", "settings"}
+var Topics = []string{"feedback", "reviews", "runs", "sessions", "settings", "tickets"}
 
 type Hub struct {
 	Pool *pgxpool.Pool

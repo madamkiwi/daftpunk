@@ -411,7 +411,7 @@ paths:
       summary: Live update stream (server-sent events)
       description: |
         One connection per browser. Each event is named "topics" and its data is a comma-separated
-        list of topic names (feedback, reviews, runs, sessions, settings) whose data changed. Events
+        list of topic names (feedback, reviews, runs, sessions, settings, tickets) whose data changed. Events
         never carry data and there is no replay; on reconnect, refetch what is shown. A comment line
         is sent every 25 seconds to keep the connection open.
       responses:
@@ -430,6 +430,110 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Overview" }
+  /github/projects:
+    get:
+      operationId: listAvailableProjects
+      summary: GitHub Projects the operator can follow (their own and their organisations')
+      description: Read live from GitHub through gh. Follow one by adding it to github.projects in settings.
+      responses:
+        "200":
+          description: Projects
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/AvailableProject" } }
+        "502": { $ref: "#/components/responses/Upstream" }
+  /github/sync:
+    get:
+      operationId: getSyncStatus
+      summary: The last read of each followed GitHub Project
+      responses:
+        "200":
+          description: One entry per followed project, in settings order
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SyncStatus" } }
+    post:
+      operationId: runSync
+      summary: Read every followed GitHub Project now
+      description: Reads only. Nothing is written to GitHub.
+      responses:
+        "200":
+          description: The pass result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncPass" }
+  /projects:
+    get:
+      operationId: listProjects
+      summary: Followed GitHub Projects with ticket counts and their state mapping
+      parameters:
+        - { name: all, in: query, required: false, schema: { type: boolean }, description: Include projects no longer followed. }
+      responses:
+        "200":
+          description: Projects
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Project" } }
+  /projects/{projectId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getProject
+      responses:
+        "200":
+          description: The project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateProject
+      summary: Correct the state mapping or choose the primary repository
+      description: Changes only the fields sent. Nothing is written to GitHub.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectPatch" }
+      responses:
+        "200":
+          description: The updated project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets:
+    get:
+      operationId: listTickets
+      summary: Tickets copied from followed GitHub Projects
+      description: Open tickets first, then by priority. Tickets whose item left the project are left out unless removed is true.
+      parameters:
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+        - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/TicketState" } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [issue, draft] } }
+        - { name: q, in: query, required: false, schema: { type: string }, description: Matched against title, repository, issue number, and labels. }
+        - { name: removed, in: query, required: false, schema: { type: boolean } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000 } }
+      responses:
+        "200":
+          description: Tickets
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Ticket" } }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /tickets/{ticketId}:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTicket
+      responses:
+        "200":
+          description: The ticket with its body and dependencies
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   responses:
     Invalid:
@@ -444,6 +548,11 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     Conflict:
       description: The change conflicts with current state
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Upstream:
+      description: GitHub could not be reached or refused the request
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -575,6 +684,140 @@ components:
             mode: { type: string, enum: [trunk, stream_branch] }
             baseBranch: { type: string }
             maxBranchAgeHours: { type: integer }
+        github:
+          type: object
+          description: GitHub Issues and Projects sync. Reads only in this stage.
+          properties:
+            projects:
+              type: array
+              description: GitHub Projects to follow. Each becomes a project with dispatch off.
+              items: { $ref: "#/components/schemas/ProjectRef" }
+            pollSeconds: { type: integer, minimum: 30, description: How often followed projects are read (default 60). }
+    ProjectRef:
+      type: object
+      required: [owner, number]
+      properties:
+        owner: { type: string, description: Organisation or user login. }
+        number: { type: integer, minimum: 1 }
+    AvailableProject:
+      type: object
+      required: [owner, number, title, url, closed]
+      properties:
+        owner: { type: string }
+        number: { type: integer }
+        title: { type: string }
+        url: { type: string }
+        closed: { type: boolean }
+    SyncStatus:
+      type: object
+      required: [owner, number, lastAttempt, error]
+      properties:
+        owner: { type: string }
+        number: { type: integer }
+        lastAttempt: { type: string, format: date-time, nullable: true, description: Null until the first attempt since the server started. }
+        error: { type: string, description: Empty when the last read worked. }
+    SyncPass:
+      type: object
+      required: [projects, failed, changed]
+      properties:
+        projects: { type: integer }
+        failed: { type: integer }
+        changed: { type: integer, description: Tickets created, changed, or marked removed. }
+    TicketState:
+      type: string
+      enum: [draft, planning, awaiting_input, executing, awaiting_validation, validated, closed]
+    StatusOption:
+      type: object
+      required: [name, state, corrected, recognised]
+      properties:
+        name: { type: string }
+        state: { $ref: "#/components/schemas/TicketState" }
+        corrected: { type: boolean, description: The operator set this option's state. }
+        recognised: { type: boolean, description: False when the name matched nothing and fell back to draft. }
+    ProjectRepo:
+      type: object
+      required: [owner, name, issueCount, primary]
+      properties:
+        owner: { type: string }
+        name: { type: string }
+        issueCount: { type: integer }
+        primary: { type: boolean }
+    Project:
+      type: object
+      required: [id, owner, number, title, url, closed, followed, dispatchEnabled, statusOptions, stateMap, repos, counts, lastSyncedAt, syncError]
+      properties:
+        id: { type: string }
+        owner: { type: string }
+        number: { type: integer }
+        title: { type: string }
+        url: { type: string }
+        closed: { type: boolean }
+        followed: { type: boolean }
+        dispatchEnabled: { type: boolean, description: Always false until the dispatcher arrives. }
+        statusOptions: { type: array, items: { $ref: "#/components/schemas/StatusOption" } }
+        stateMap: { type: object, additionalProperties: { type: string }, description: The operator's corrections by option name. }
+        repos: { type: array, items: { $ref: "#/components/schemas/ProjectRepo" } }
+        counts: { type: object, additionalProperties: { type: integer }, description: Tickets by state, plus drafts and removed. }
+        lastSyncedAt: { type: string, format: date-time, nullable: true }
+        syncError: { type: string }
+    ProjectPatch:
+      type: object
+      properties:
+        stateMap:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/TicketState" }
+          description: Replaces the corrections. An option left out goes back to the name-based mapping.
+        primaryRepo: { type: string, description: owner/name; an empty string goes back to the automatic choice. }
+    Ticket:
+      type: object
+      required: [id, projectId, projectTitle, kind, repoOwner, repoName, issueNumber, url, title, issueState, stateReason,
+        statusOption, state, priority, type, assignees, labels, fields, parentRef, archived, removed, blockedByOpen,
+        githubUpdatedAt, updatedAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        projectTitle: { type: string }
+        kind: { type: string, enum: [issue, draft], description: A draft item has no issue and is never dispatched. }
+        repoOwner: { type: string }
+        repoName: { type: string }
+        issueNumber: { type: integer, nullable: true }
+        url: { type: string }
+        title: { type: string }
+        issueState: { type: string, description: open or closed; empty for a draft item. }
+        stateReason: { type: string }
+        statusOption: { type: string, description: The Status field option on GitHub. }
+        state: { $ref: "#/components/schemas/TicketState" }
+        priority: { type: string, enum: [P0, P1, P2, P3] }
+        type: { type: string }
+        assignees: { type: array, items: { type: string } }
+        labels: { type: array, items: { type: string } }
+        fields: { type: object, additionalProperties: { type: string } }
+        parentRef: { type: string, description: The parent issue as owner/repo#number, when this is a sub-issue. }
+        archived: { type: boolean }
+        removed: { type: boolean, description: The item is no longer on the project. }
+        blockedByOpen: { type: integer, description: How many blocking issues are still open. }
+        githubUpdatedAt: { type: string, format: date-time, nullable: true }
+        updatedAt: { type: string, format: date-time }
+    Dependency:
+      type: object
+      required: [owner, repo, number, state, title, url, ticketId]
+      properties:
+        owner: { type: string }
+        repo: { type: string }
+        number: { type: integer }
+        state: { type: string }
+        title: { type: string }
+        url: { type: string }
+        ticketId: { type: string, nullable: true, description: Set when the issue is a ticket here. }
+    TicketDetail:
+      allOf:
+        - $ref: "#/components/schemas/Ticket"
+        - type: object
+          required: [body, blockedBy, blocks]
+          properties:
+            body: { type: string }
+            blockedBy: { type: array, items: { $ref: "#/components/schemas/Dependency" } }
+            blocks: { type: array, items: { $ref: "#/components/schemas/Dependency" } }
     WorkerInput:
       type: object
       required: [name, model]
