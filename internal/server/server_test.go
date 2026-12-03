@@ -349,3 +349,94 @@ func TestProjectAndTicketEndpoints(t *testing.T) {
 		t.Fatalf("missing ticket: %d", code)
 	}
 }
+
+func TestTicketWorkflowEndpoints(t *testing.T) {
+	app := start(t, testutil.NewDatabase(t))
+	defer app.Close()
+	c := newClient(t, app)
+	h := map[string]string{"Host": "localhost:8090"}
+	ctx := context.Background()
+	var project, ticket string
+	if err := app.Pool.QueryRow(ctx, `INSERT INTO projects (github_id, owner, number) VALUES ('P', 'acme', 1) RETURNING id::text`).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Pool.QueryRow(ctx, `INSERT INTO tickets (project_id, item_id, kind, repo_owner, repo_name, issue_number, title)
+		VALUES ($1::uuid, 'i1', 'issue', 'acme', 'widgets', 1, 'T') RETURNING id::text`, project).Scan(&ticket); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/tickets/" + ticket
+
+	// Design rule R2: each field update changes only what it sends.
+	if code, body := c.do("PATCH", base+"/fields", `{"objective":"Make it fast"}`, h); code != 200 {
+		t.Fatalf("objective: %d %s", code, body)
+	}
+	code, body := c.do("PATCH", base+"/fields", `{"context":"Only the API layer"}`, h)
+	if code != 200 || !strings.Contains(body, `"objective":"Make it fast"`) || !strings.Contains(body, `"context":"Only the API layer"`) {
+		t.Fatalf("an unrelated update cleared the objective: %d %s", code, body)
+	}
+
+	code, body = c.do("GET", "/api/v1/workflows", "", h)
+	var wfs []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal([]byte(body), &wfs)
+	triage := ""
+	for _, w := range wfs {
+		if w.Name == "Triage" {
+			triage = w.ID
+		}
+	}
+	if code != 200 || triage == "" {
+		t.Fatalf("workflows: %d %s", code, body)
+	}
+	if code, body := c.do("PATCH", "/api/v1/workflows/"+triage, `{"description":"x"}`, h); code != 409 {
+		t.Fatalf("a template cannot be edited: %d %s", code, body)
+	}
+	if code, body := c.do("POST", "/api/v1/workflows", `{"name":"Bad","phases":[{"key":"Bad Key","name":"","type":"agent"}]}`, h); code != 400 ||
+		!strings.Contains(body, "problems") {
+		t.Fatalf("an invalid workflow lists its problems: %d %s", code, body)
+	}
+
+	if code, body := c.do("POST", base+"/start", "", h); code != 409 || !strings.Contains(body, "attach a workflow") {
+		t.Fatalf("start without a workflow: %d %s", code, body)
+	}
+	if code, body := c.do("POST", base+"/workflow", `{"workflowId":"`+triage+`"}`, h); code != 200 || !strings.Contains(body, `"workflowStatus":"attached"`) {
+		t.Fatalf("attach: %d %s", code, body)
+	}
+	if code, body := c.do("POST", base+"/start", "", h); code != 200 || !strings.Contains(body, `"currentPhase":"investigate"`) {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	code, body = c.do("GET", base+"/workflow", "", h)
+	if code != 200 || !strings.Contains(body, `"status":"ready"`) || !strings.Contains(body, `"approvalAsked":true`) {
+		t.Fatalf("ticket workflow: %d %s", code, body)
+	}
+	if code, body := c.do("POST", base+"/attempts/00000000-0000-0000-0000-000000000000/approve", "", h); code != 409 {
+		t.Fatalf("approving a made-up attempt: %d %s", code, body)
+	}
+	if code, body := c.do("POST", base+"/close", `{"reason":"not_planned"}`, h); code != 200 || !strings.Contains(body, `"workflowStatus":"cancelled"`) {
+		t.Fatalf("close: %d %s", code, body)
+	}
+	code, body = c.do("GET", base+"/events", "", h)
+	if code != 200 || !strings.Contains(body, `"kind":"closed"`) || !strings.Contains(body, `"reason":"not_planned"`) {
+		t.Fatalf("events: %d %s", code, body)
+	}
+	if code, body := c.do("POST", base+"/reopen", "", h); code != 200 || !strings.Contains(body, `"state":"draft"`) {
+		t.Fatalf("reopen: %d %s", code, body)
+	}
+
+	code, body = c.do("POST", "/api/v1/work-streams", `{"projectId":"`+project+`","title":"Speed"}`, h)
+	var ws struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(body), &ws)
+	if code != 201 {
+		t.Fatalf("work stream: %d %s", code, body)
+	}
+	if code, body := c.do("PATCH", base+"/fields", `{"workStreamId":"`+ws.ID+`"}`, h); code != 200 || !strings.Contains(body, ws.ID) {
+		t.Fatalf("join work stream: %d %s", code, body)
+	}
+	if code, body := c.do("PATCH", "/api/v1/work-streams/"+ws.ID, `{"plan":"# Plan"}`, h); code != 200 || !strings.Contains(body, `"title":"Speed"`) {
+		t.Fatalf("a plan update keeps the title: %d %s", code, body)
+	}
+}

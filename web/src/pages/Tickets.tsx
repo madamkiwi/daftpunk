@@ -167,6 +167,11 @@ export function TicketsPage() {
                     <div className="flex flex-col items-start gap-0.5">
                       <Badge value={t.state} />
                       {t.statusOption && <span className="text-[11px] text-white/40">Status: {t.statusOption}</span>}
+                      {t.currentPhase && (
+                        <span className="text-[11px] text-white/55">
+                          {t.workflowName}: {t.currentPhase} ({t.phaseStatus})
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td className="px-3 py-2">

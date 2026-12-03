@@ -98,6 +98,255 @@ func (e FindingSeverity) Valid() bool {
 	}
 }
 
+// Defines values for PhaseAction.
+const (
+	PhaseActionMergePr PhaseAction = "merge_pr"
+)
+
+// Valid indicates whether the value is a known member of the PhaseAction enum.
+func (e PhaseAction) Valid() bool {
+	switch e {
+	case PhaseActionMergePr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseExternalMode.
+const (
+	PhaseExternalModeCall     PhaseExternalMode = "call"
+	PhaseExternalModeCallback PhaseExternalMode = "callback"
+	PhaseExternalModePoll     PhaseExternalMode = "poll"
+)
+
+// Valid indicates whether the value is a known member of the PhaseExternalMode enum.
+func (e PhaseExternalMode) Valid() bool {
+	switch e {
+	case PhaseExternalModeCall:
+		return true
+	case PhaseExternalModeCallback:
+		return true
+	case PhaseExternalModePoll:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseTaskType.
+const (
+	PhaseTaskTypeDecomposer   PhaseTaskType = "decomposer"
+	PhaseTaskTypeDeployer     PhaseTaskType = "deployer"
+	PhaseTaskTypeExecutor     PhaseTaskType = "executor"
+	PhaseTaskTypeGeneric      PhaseTaskType = "generic"
+	PhaseTaskTypeInvestigator PhaseTaskType = "investigator"
+	PhaseTaskTypeOperator     PhaseTaskType = "operator"
+	PhaseTaskTypePlanner      PhaseTaskType = "planner"
+	PhaseTaskTypeValidator    PhaseTaskType = "validator"
+)
+
+// Valid indicates whether the value is a known member of the PhaseTaskType enum.
+func (e PhaseTaskType) Valid() bool {
+	switch e {
+	case PhaseTaskTypeDecomposer:
+		return true
+	case PhaseTaskTypeDeployer:
+		return true
+	case PhaseTaskTypeExecutor:
+		return true
+	case PhaseTaskTypeGeneric:
+		return true
+	case PhaseTaskTypeInvestigator:
+		return true
+	case PhaseTaskTypeOperator:
+		return true
+	case PhaseTaskTypePlanner:
+		return true
+	case PhaseTaskTypeValidator:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseType.
+const (
+	PhaseTypeAction   PhaseType = "action"
+	PhaseTypeAgent    PhaseType = "agent"
+	PhaseTypeExternal PhaseType = "external"
+	PhaseTypeGate     PhaseType = "gate"
+)
+
+// Valid indicates whether the value is a known member of the PhaseType enum.
+func (e PhaseType) Valid() bool {
+	switch e {
+	case PhaseTypeAction:
+		return true
+	case PhaseTypeAgent:
+		return true
+	case PhaseTypeExternal:
+		return true
+	case PhaseTypeGate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseConditionType.
+const (
+	GithubChecks  PhaseConditionType = "github_checks"
+	HttpCheck     PhaseConditionType = "http_check"
+	HumanApproval PhaseConditionType = "human_approval"
+	Webhook       PhaseConditionType = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the PhaseConditionType enum.
+func (e PhaseConditionType) Valid() bool {
+	switch e {
+	case GithubChecks:
+		return true
+	case HttpCheck:
+		return true
+	case HumanApproval:
+		return true
+	case Webhook:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseViewAction.
+const (
+	PhaseViewActionMergePr PhaseViewAction = "merge_pr"
+)
+
+// Valid indicates whether the value is a known member of the PhaseViewAction enum.
+func (e PhaseViewAction) Valid() bool {
+	switch e {
+	case PhaseViewActionMergePr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseViewExternalMode.
+const (
+	PhaseViewExternalModeCall     PhaseViewExternalMode = "call"
+	PhaseViewExternalModeCallback PhaseViewExternalMode = "callback"
+	PhaseViewExternalModePoll     PhaseViewExternalMode = "poll"
+)
+
+// Valid indicates whether the value is a known member of the PhaseViewExternalMode enum.
+func (e PhaseViewExternalMode) Valid() bool {
+	switch e {
+	case PhaseViewExternalModeCall:
+		return true
+	case PhaseViewExternalModeCallback:
+		return true
+	case PhaseViewExternalModePoll:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseViewStatus.
+const (
+	PhaseViewStatusBlocked   PhaseViewStatus = "blocked"
+	PhaseViewStatusCancelled PhaseViewStatus = "cancelled"
+	PhaseViewStatusFailed    PhaseViewStatus = "failed"
+	PhaseViewStatusPending   PhaseViewStatus = "pending"
+	PhaseViewStatusReady     PhaseViewStatus = "ready"
+	PhaseViewStatusRunning   PhaseViewStatus = "running"
+	PhaseViewStatusSucceeded PhaseViewStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the PhaseViewStatus enum.
+func (e PhaseViewStatus) Valid() bool {
+	switch e {
+	case PhaseViewStatusBlocked:
+		return true
+	case PhaseViewStatusCancelled:
+		return true
+	case PhaseViewStatusFailed:
+		return true
+	case PhaseViewStatusPending:
+		return true
+	case PhaseViewStatusReady:
+		return true
+	case PhaseViewStatusRunning:
+		return true
+	case PhaseViewStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseViewTaskType.
+const (
+	PhaseViewTaskTypeDecomposer   PhaseViewTaskType = "decomposer"
+	PhaseViewTaskTypeDeployer     PhaseViewTaskType = "deployer"
+	PhaseViewTaskTypeExecutor     PhaseViewTaskType = "executor"
+	PhaseViewTaskTypeGeneric      PhaseViewTaskType = "generic"
+	PhaseViewTaskTypeInvestigator PhaseViewTaskType = "investigator"
+	PhaseViewTaskTypeOperator     PhaseViewTaskType = "operator"
+	PhaseViewTaskTypePlanner      PhaseViewTaskType = "planner"
+	PhaseViewTaskTypeValidator    PhaseViewTaskType = "validator"
+)
+
+// Valid indicates whether the value is a known member of the PhaseViewTaskType enum.
+func (e PhaseViewTaskType) Valid() bool {
+	switch e {
+	case PhaseViewTaskTypeDecomposer:
+		return true
+	case PhaseViewTaskTypeDeployer:
+		return true
+	case PhaseViewTaskTypeExecutor:
+		return true
+	case PhaseViewTaskTypeGeneric:
+		return true
+	case PhaseViewTaskTypeInvestigator:
+		return true
+	case PhaseViewTaskTypeOperator:
+		return true
+	case PhaseViewTaskTypePlanner:
+		return true
+	case PhaseViewTaskTypeValidator:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhaseViewType.
+const (
+	PhaseViewTypeAction   PhaseViewType = "action"
+	PhaseViewTypeAgent    PhaseViewType = "agent"
+	PhaseViewTypeExternal PhaseViewType = "external"
+	PhaseViewTypeGate     PhaseViewType = "gate"
+)
+
+// Valid indicates whether the value is a known member of the PhaseViewType enum.
+func (e PhaseViewType) Valid() bool {
+	switch e {
+	case PhaseViewTypeAction:
+		return true
+	case PhaseViewTypeAgent:
+		return true
+	case PhaseViewTypeExternal:
+		return true
+	case PhaseViewTypeGate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewPublishState.
 const (
 	ReviewPublishStateNone      ReviewPublishState = "none"
@@ -374,6 +623,33 @@ func (e TicketKind) Valid() bool {
 	}
 }
 
+// Defines values for TicketPhaseStatus.
+const (
+	TicketPhaseStatusBlocked TicketPhaseStatus = "blocked"
+	TicketPhaseStatusEmpty   TicketPhaseStatus = ""
+	TicketPhaseStatusFailed  TicketPhaseStatus = "failed"
+	TicketPhaseStatusReady   TicketPhaseStatus = "ready"
+	TicketPhaseStatusRunning TicketPhaseStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the TicketPhaseStatus enum.
+func (e TicketPhaseStatus) Valid() bool {
+	switch e {
+	case TicketPhaseStatusBlocked:
+		return true
+	case TicketPhaseStatusEmpty:
+		return true
+	case TicketPhaseStatusFailed:
+		return true
+	case TicketPhaseStatusReady:
+		return true
+	case TicketPhaseStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TicketPriority.
 const (
 	TicketPriorityP0 TicketPriority = "P0"
@@ -398,6 +674,33 @@ func (e TicketPriority) Valid() bool {
 	}
 }
 
+// Defines values for TicketWorkflowStatus.
+const (
+	TicketWorkflowStatusAttached   TicketWorkflowStatus = "attached"
+	TicketWorkflowStatusCancelled  TicketWorkflowStatus = "cancelled"
+	TicketWorkflowStatusFinished   TicketWorkflowStatus = "finished"
+	TicketWorkflowStatusInProgress TicketWorkflowStatus = "in_progress"
+	TicketWorkflowStatusNone       TicketWorkflowStatus = "none"
+)
+
+// Valid indicates whether the value is a known member of the TicketWorkflowStatus enum.
+func (e TicketWorkflowStatus) Valid() bool {
+	switch e {
+	case TicketWorkflowStatusAttached:
+		return true
+	case TicketWorkflowStatusCancelled:
+		return true
+	case TicketWorkflowStatusFinished:
+		return true
+	case TicketWorkflowStatusInProgress:
+		return true
+	case TicketWorkflowStatusNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TicketDetailKind.
 const (
 	TicketDetailKindDraft TicketDetailKind = "draft"
@@ -410,6 +713,33 @@ func (e TicketDetailKind) Valid() bool {
 	case TicketDetailKindDraft:
 		return true
 	case TicketDetailKindIssue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketDetailPhaseStatus.
+const (
+	TicketDetailPhaseStatusBlocked TicketDetailPhaseStatus = "blocked"
+	TicketDetailPhaseStatusEmpty   TicketDetailPhaseStatus = ""
+	TicketDetailPhaseStatusFailed  TicketDetailPhaseStatus = "failed"
+	TicketDetailPhaseStatusReady   TicketDetailPhaseStatus = "ready"
+	TicketDetailPhaseStatusRunning TicketDetailPhaseStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the TicketDetailPhaseStatus enum.
+func (e TicketDetailPhaseStatus) Valid() bool {
+	switch e {
+	case TicketDetailPhaseStatusBlocked:
+		return true
+	case TicketDetailPhaseStatusEmpty:
+		return true
+	case TicketDetailPhaseStatusFailed:
+		return true
+	case TicketDetailPhaseStatusReady:
+		return true
+	case TicketDetailPhaseStatusRunning:
 		return true
 	default:
 		return false
@@ -434,6 +764,57 @@ func (e TicketDetailPriority) Valid() bool {
 	case TicketDetailPriorityP2:
 		return true
 	case TicketDetailPriorityP3:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketDetailWorkflowStatus.
+const (
+	TicketDetailWorkflowStatusAttached   TicketDetailWorkflowStatus = "attached"
+	TicketDetailWorkflowStatusCancelled  TicketDetailWorkflowStatus = "cancelled"
+	TicketDetailWorkflowStatusFinished   TicketDetailWorkflowStatus = "finished"
+	TicketDetailWorkflowStatusInProgress TicketDetailWorkflowStatus = "in_progress"
+	TicketDetailWorkflowStatusNone       TicketDetailWorkflowStatus = "none"
+)
+
+// Valid indicates whether the value is a known member of the TicketDetailWorkflowStatus enum.
+func (e TicketDetailWorkflowStatus) Valid() bool {
+	switch e {
+	case TicketDetailWorkflowStatusAttached:
+		return true
+	case TicketDetailWorkflowStatusCancelled:
+		return true
+	case TicketDetailWorkflowStatusFinished:
+		return true
+	case TicketDetailWorkflowStatusInProgress:
+		return true
+	case TicketDetailWorkflowStatusNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketEventSource.
+const (
+	TicketEventSourceDispatcher TicketEventSource = "dispatcher"
+	TicketEventSourceGithub     TicketEventSource = "github"
+	TicketEventSourceOperator   TicketEventSource = "operator"
+	TicketEventSourceWorkflow   TicketEventSource = "workflow"
+)
+
+// Valid indicates whether the value is a known member of the TicketEventSource enum.
+func (e TicketEventSource) Valid() bool {
+	switch e {
+	case TicketEventSourceDispatcher:
+		return true
+	case TicketEventSourceGithub:
+		return true
+	case TicketEventSourceOperator:
+		return true
+	case TicketEventSourceWorkflow:
 		return true
 	default:
 		return false
@@ -587,6 +968,24 @@ func (e ListTicketsParamsKind) Valid() bool {
 	case ListTicketsParamsKindDraft:
 		return true
 	case ListTicketsParamsKindIssue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CloseTicketJSONBodyReason.
+const (
+	Completed  CloseTicketJSONBodyReason = "completed"
+	NotPlanned CloseTicketJSONBodyReason = "not_planned"
+)
+
+// Valid indicates whether the value is a known member of the CloseTicketJSONBodyReason enum.
+func (e CloseTicketJSONBodyReason) Valid() bool {
+	switch e {
+	case Completed:
+		return true
+	case NotPlanned:
 		return true
 	default:
 		return false
@@ -747,6 +1146,9 @@ type Overview struct {
 	Usage   PlanUsage `json:"usage"`
 	Waiting struct {
 		Reviews []OverviewReview `json:"reviews"`
+
+		// Tickets Tickets whose current phase is ready for a worker.
+		Tickets []OverviewItem `json:"tickets"`
 	} `json:"waiting"`
 }
 
@@ -766,9 +1168,17 @@ type OverviewFeedback struct {
 
 // OverviewItem defines model for OverviewItem.
 type OverviewItem struct {
-	Id    string `json:"id"`
-	Title string `json:"title"`
-	Url   string `json:"url"`
+	// Detail The phase and why it is listed.
+	Detail string `json:"detail"`
+
+	// Id The ticket ID
+	Id string `json:"id"`
+
+	// Ref owner/repo#number
+	Ref      string `json:"ref"`
+	TicketId string `json:"ticketId"`
+	Title    string `json:"title"`
+	Url      string `json:"url"`
 }
 
 // OverviewReview defines model for OverviewReview.
@@ -800,6 +1210,97 @@ type OverviewRun struct {
 	Subject   string     `json:"subject"`
 	ToolCalls int        `json:"toolCalls"`
 }
+
+// Phase defines model for Phase.
+type Phase struct {
+	Action     *PhaseAction      `json:"action,omitempty"`
+	Conditions *[]PhaseCondition `json:"conditions,omitempty"`
+	External   *struct {
+		Mode           PhaseExternalMode `json:"mode"`
+		PollSeconds    *int              `json:"pollSeconds,omitempty"`
+		TimeoutMinutes *int              `json:"timeoutMinutes,omitempty"`
+		Url            *string           `json:"url,omitempty"`
+	} `json:"external,omitempty"`
+	Goal      *string `json:"goal,omitempty"`
+	Key       string  `json:"key"`
+	Name      string  `json:"name"`
+	OnFailure *struct {
+		JumpTo        string `json:"jumpTo"`
+		MaxIterations int    `json:"maxIterations"`
+	} `json:"onFailure,omitempty"`
+	TaskType    *PhaseTaskType `json:"taskType,omitempty"`
+	TicketState *TicketState   `json:"ticketState,omitempty"`
+	Type        PhaseType      `json:"type"`
+	WorkerId    *string        `json:"workerId,omitempty"`
+}
+
+// PhaseAction defines model for Phase.Action.
+type PhaseAction string
+
+// PhaseExternalMode defines model for Phase.External.Mode.
+type PhaseExternalMode string
+
+// PhaseTaskType defines model for Phase.TaskType.
+type PhaseTaskType string
+
+// PhaseType defines model for Phase.Type.
+type PhaseType string
+
+// PhaseCondition defines model for PhaseCondition.
+type PhaseCondition struct {
+	Checks *[]string          `json:"checks,omitempty"`
+	Prompt *string            `json:"prompt,omitempty"`
+	Type   PhaseConditionType `json:"type"`
+	Url    *string            `json:"url,omitempty"`
+}
+
+// PhaseConditionType defines model for PhaseCondition.Type.
+type PhaseConditionType string
+
+// PhaseView defines model for PhaseView.
+type PhaseView struct {
+	Action        *PhaseViewAction  `json:"action,omitempty"`
+	ApprovalAsked bool              `json:"approvalAsked"`
+	ApprovedAt    *time.Time        `json:"approvedAt"`
+	AttemptId     *string           `json:"attemptId"`
+	Attempts      int               `json:"attempts"`
+	Conditions    *[]PhaseCondition `json:"conditions,omitempty"`
+	Current       bool              `json:"current"`
+	Error         string            `json:"error"`
+	External      *struct {
+		Mode           PhaseViewExternalMode `json:"mode"`
+		PollSeconds    *int                  `json:"pollSeconds,omitempty"`
+		TimeoutMinutes *int                  `json:"timeoutMinutes,omitempty"`
+		Url            *string               `json:"url,omitempty"`
+	} `json:"external,omitempty"`
+	Goal      *string `json:"goal,omitempty"`
+	Key       string  `json:"key"`
+	Name      string  `json:"name"`
+	OnFailure *struct {
+		JumpTo        string `json:"jumpTo"`
+		MaxIterations int    `json:"maxIterations"`
+	} `json:"onFailure,omitempty"`
+	Status      PhaseViewStatus    `json:"status"`
+	TaskType    *PhaseViewTaskType `json:"taskType,omitempty"`
+	TicketState *TicketState       `json:"ticketState,omitempty"`
+	Type        PhaseViewType      `json:"type"`
+	WorkerId    *string            `json:"workerId,omitempty"`
+}
+
+// PhaseViewAction defines model for PhaseView.Action.
+type PhaseViewAction string
+
+// PhaseViewExternalMode defines model for PhaseView.External.Mode.
+type PhaseViewExternalMode string
+
+// PhaseViewStatus defines model for PhaseView.Status.
+type PhaseViewStatus string
+
+// PhaseViewTaskType defines model for PhaseView.TaskType.
+type PhaseViewTaskType string
+
+// PhaseViewType defines model for PhaseView.Type.
+type PhaseViewType string
 
 // PlanUsage defines model for PlanUsage.
 type PlanUsage struct {
@@ -1207,11 +1708,15 @@ type SystemStatus struct {
 
 // Ticket defines model for Ticket.
 type Ticket struct {
-	Archived  bool     `json:"archived"`
-	Assignees []string `json:"assignees"`
+	AcceptanceTest string   `json:"acceptanceTest"`
+	Archived       bool     `json:"archived"`
+	Assignees      []string `json:"assignees"`
 
 	// BlockedByOpen How many blocking issues are still open.
 	BlockedByOpen   int               `json:"blockedByOpen"`
+	BlockedReason   string            `json:"blockedReason"`
+	Context         string            `json:"context"`
+	CurrentPhase    string            `json:"currentPhase"`
 	Fields          map[string]string `json:"fields"`
 	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
 	Id              string            `json:"id"`
@@ -1221,46 +1726,66 @@ type Ticket struct {
 	IssueState string `json:"issueState"`
 
 	// Kind A draft item has no issue and is never dispatched.
-	Kind   TicketKind `json:"kind"`
-	Labels []string   `json:"labels"`
+	Kind      TicketKind `json:"kind"`
+	Labels    []string   `json:"labels"`
+	Objective string     `json:"objective"`
 
 	// ParentRef The parent issue as owner/repo#number
-	ParentRef    string         `json:"parentRef"`
-	Priority     TicketPriority `json:"priority"`
-	ProjectId    string         `json:"projectId"`
-	ProjectTitle string         `json:"projectTitle"`
+	ParentRef      string            `json:"parentRef"`
+	PhaseAttemptId *string           `json:"phaseAttemptId"`
+	PhaseStatus    TicketPhaseStatus `json:"phaseStatus"`
+	Priority       TicketPriority    `json:"priority"`
+	ProjectId      string            `json:"projectId"`
+	ProjectTitle   string            `json:"projectTitle"`
 
 	// Removed The item is no longer on the project.
 	Removed     bool        `json:"removed"`
 	RepoName    string      `json:"repoName"`
 	RepoOwner   string      `json:"repoOwner"`
+	StartedAt   *time.Time  `json:"startedAt"`
 	State       TicketState `json:"state"`
 	StateReason string      `json:"stateReason"`
 
 	// StatusOption The Status field option on GitHub.
-	StatusOption string    `json:"statusOption"`
-	Title        string    `json:"title"`
-	Type         string    `json:"type"`
-	UpdatedAt    time.Time `json:"updatedAt"`
-	Url          string    `json:"url"`
+	StatusOption    string    `json:"statusOption"`
+	SuccessCriteria string    `json:"successCriteria"`
+	Title           string    `json:"title"`
+	Type            string    `json:"type"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	Url             string    `json:"url"`
+	WorkStreamId    *string   `json:"workStreamId"`
+
+	// WorkflowName Empty when no workflow is attached.
+	WorkflowName   string               `json:"workflowName"`
+	WorkflowStatus TicketWorkflowStatus `json:"workflowStatus"`
 }
 
 // TicketKind A draft item has no issue and is never dispatched.
 type TicketKind string
 
+// TicketPhaseStatus defines model for Ticket.PhaseStatus.
+type TicketPhaseStatus string
+
 // TicketPriority defines model for Ticket.Priority.
 type TicketPriority string
 
+// TicketWorkflowStatus defines model for Ticket.WorkflowStatus.
+type TicketWorkflowStatus string
+
 // TicketDetail defines model for TicketDetail.
 type TicketDetail struct {
-	Archived  bool         `json:"archived"`
-	Assignees []string     `json:"assignees"`
-	BlockedBy []Dependency `json:"blockedBy"`
+	AcceptanceTest string       `json:"acceptanceTest"`
+	Archived       bool         `json:"archived"`
+	Assignees      []string     `json:"assignees"`
+	BlockedBy      []Dependency `json:"blockedBy"`
 
 	// BlockedByOpen How many blocking issues are still open.
 	BlockedByOpen   int               `json:"blockedByOpen"`
+	BlockedReason   string            `json:"blockedReason"`
 	Blocks          []Dependency      `json:"blocks"`
 	Body            string            `json:"body"`
+	Context         string            `json:"context"`
+	CurrentPhase    string            `json:"currentPhase"`
 	Fields          map[string]string `json:"fields"`
 	GithubUpdatedAt *time.Time        `json:"githubUpdatedAt"`
 	Id              string            `json:"id"`
@@ -1270,38 +1795,92 @@ type TicketDetail struct {
 	IssueState string `json:"issueState"`
 
 	// Kind A draft item has no issue and is never dispatched.
-	Kind   TicketDetailKind `json:"kind"`
-	Labels []string         `json:"labels"`
+	Kind      TicketDetailKind `json:"kind"`
+	Labels    []string         `json:"labels"`
+	Objective string           `json:"objective"`
+
+	// Outputs Phase outputs by phase key.
+	Outputs map[string]interface{} `json:"outputs"`
 
 	// ParentRef The parent issue as owner/repo#number
-	ParentRef    string               `json:"parentRef"`
-	Priority     TicketDetailPriority `json:"priority"`
-	ProjectId    string               `json:"projectId"`
-	ProjectTitle string               `json:"projectTitle"`
+	ParentRef      string                  `json:"parentRef"`
+	PhaseAttemptId *string                 `json:"phaseAttemptId"`
+	PhaseStatus    TicketDetailPhaseStatus `json:"phaseStatus"`
+	Priority       TicketDetailPriority    `json:"priority"`
+	ProjectId      string                  `json:"projectId"`
+	ProjectTitle   string                  `json:"projectTitle"`
 
 	// Removed The item is no longer on the project.
 	Removed     bool        `json:"removed"`
 	RepoName    string      `json:"repoName"`
 	RepoOwner   string      `json:"repoOwner"`
+	StartedAt   *time.Time  `json:"startedAt"`
 	State       TicketState `json:"state"`
 	StateReason string      `json:"stateReason"`
 
 	// StatusOption The Status field option on GitHub.
-	StatusOption string    `json:"statusOption"`
-	Title        string    `json:"title"`
-	Type         string    `json:"type"`
-	UpdatedAt    time.Time `json:"updatedAt"`
-	Url          string    `json:"url"`
+	StatusOption    string    `json:"statusOption"`
+	SuccessCriteria string    `json:"successCriteria"`
+	Title           string    `json:"title"`
+	Type            string    `json:"type"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	Url             string    `json:"url"`
+	WorkStreamId    *string   `json:"workStreamId"`
+
+	// WorkflowName Empty when no workflow is attached.
+	WorkflowName   string                     `json:"workflowName"`
+	WorkflowStatus TicketDetailWorkflowStatus `json:"workflowStatus"`
 }
 
 // TicketDetailKind A draft item has no issue and is never dispatched.
 type TicketDetailKind string
 
+// TicketDetailPhaseStatus defines model for TicketDetail.PhaseStatus.
+type TicketDetailPhaseStatus string
+
 // TicketDetailPriority defines model for TicketDetail.Priority.
 type TicketDetailPriority string
 
+// TicketDetailWorkflowStatus defines model for TicketDetail.WorkflowStatus.
+type TicketDetailWorkflowStatus string
+
+// TicketEvent defines model for TicketEvent.
+type TicketEvent struct {
+	CreatedAt time.Time              `json:"createdAt"`
+	Detail    map[string]interface{} `json:"detail"`
+	FromState string                 `json:"fromState"`
+	Id        int64                  `json:"id"`
+
+	// Kind imported, state_changed, closed, reopened, workflow_attached, workflow_started, phase_started, phase_running, phase_succeeded, phase_failed, phase_jump, phase_retried, phase_approved, workflow_finished
+	Kind    string            `json:"kind"`
+	Source  TicketEventSource `json:"source"`
+	ToState string            `json:"toState"`
+}
+
+// TicketEventSource defines model for TicketEvent.Source.
+type TicketEventSource string
+
+// TicketFieldsPatch defines model for TicketFieldsPatch.
+type TicketFieldsPatch struct {
+	AcceptanceTest  *string `json:"acceptanceTest,omitempty"`
+	Context         *string `json:"context,omitempty"`
+	Objective       *string `json:"objective,omitempty"`
+	SuccessCriteria *string `json:"successCriteria,omitempty"`
+
+	// WorkStreamId An empty string removes the ticket from its work stream.
+	WorkStreamId *string `json:"workStreamId,omitempty"`
+}
+
 // TicketState defines model for TicketState.
 type TicketState string
+
+// TicketWorkflow defines model for TicketWorkflow.
+type TicketWorkflow struct {
+	Name       string      `json:"name"`
+	Phases     []PhaseView `json:"phases"`
+	Version    int         `json:"version"`
+	WorkflowId string      `json:"workflowId"`
+}
 
 // Usage defines model for Usage.
 type Usage struct {
@@ -1341,6 +1920,27 @@ type UsageWindow struct {
 	Utilization *float64   `json:"utilization,omitempty"`
 }
 
+// WorkStream defines model for WorkStream.
+type WorkStream struct {
+	Branch string `json:"branch"`
+	Id     string `json:"id"`
+
+	// Plan Markdown.
+	Plan      string    `json:"plan"`
+	ProjectId string    `json:"projectId"`
+	Tickets   int       `json:"tickets"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// WorkStreamInput defines model for WorkStreamInput.
+type WorkStreamInput struct {
+	Branch    *string `json:"branch,omitempty"`
+	Plan      *string `json:"plan,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+	Title     *string `json:"title,omitempty"`
+}
+
 // Worker defines model for Worker.
 type Worker struct {
 	CreatedAt     time.Time     `json:"createdAt"`
@@ -1374,6 +1974,30 @@ type WorkerInput struct {
 // WorkerInputEffort defines model for WorkerInput.Effort.
 type WorkerInputEffort string
 
+// Workflow defines model for Workflow.
+type Workflow struct {
+	Archived    bool    `json:"archived"`
+	Builtin     bool    `json:"builtin"`
+	Description string  `json:"description"`
+	Id          string  `json:"id"`
+	Name        string  `json:"name"`
+	Phases      []Phase `json:"phases"`
+
+	// TicketsPinned Tickets whose workflow is attached or in progress on any version.
+	TicketsPinned int       `json:"ticketsPinned"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	Version       int       `json:"version"`
+	VersionId     string    `json:"versionId"`
+}
+
+// WorkflowInput defines model for WorkflowInput.
+type WorkflowInput struct {
+	Archived    *bool    `json:"archived,omitempty"`
+	Description *string  `json:"description,omitempty"`
+	Name        *string  `json:"name,omitempty"`
+	Phases      *[]Phase `json:"phases,omitempty"`
+}
+
 // Conflict defines model for Conflict.
 type Conflict = Error
 
@@ -1382,6 +2006,9 @@ type Invalid = Error
 
 // NotFound defines model for NotFound.
 type NotFound = Error
+
+// TicketDetailResponse defines model for TicketDetailResponse.
+type TicketDetailResponse = TicketDetail
 
 // Upstream defines model for Upstream.
 type Upstream = Error
@@ -1476,6 +2103,34 @@ type ListTicketsParams struct {
 // ListTicketsParamsKind defines parameters for ListTickets.
 type ListTicketsParamsKind string
 
+// CloseTicketJSONBody defines parameters for CloseTicket.
+type CloseTicketJSONBody struct {
+	Reason CloseTicketJSONBodyReason `json:"reason"`
+}
+
+// CloseTicketJSONBodyReason defines parameters for CloseTicket.
+type CloseTicketJSONBodyReason string
+
+// ListTicketEventsParams defines parameters for ListTicketEvents.
+type ListTicketEventsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AttachWorkflowJSONBody defines parameters for AttachWorkflow.
+type AttachWorkflowJSONBody struct {
+	WorkflowId string `json:"workflowId"`
+}
+
+// ListWorkStreamsParams defines parameters for ListWorkStreams.
+type ListWorkStreamsParams struct {
+	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+}
+
+// ListWorkflowsParams defines parameters for ListWorkflows.
+type ListWorkflowsParams struct {
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
+}
+
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = ProjectPatch
 
@@ -1494,11 +2149,32 @@ type AddSessionLinkJSONRequestBody AddSessionLinkJSONBody
 // PatchSettingsJSONRequestBody defines body for PatchSettings for application/json ContentType.
 type PatchSettingsJSONRequestBody PatchSettingsJSONBody
 
+// CloseTicketJSONRequestBody defines body for CloseTicket for application/json ContentType.
+type CloseTicketJSONRequestBody CloseTicketJSONBody
+
+// UpdateTicketFieldsJSONRequestBody defines body for UpdateTicketFields for application/json ContentType.
+type UpdateTicketFieldsJSONRequestBody = TicketFieldsPatch
+
+// AttachWorkflowJSONRequestBody defines body for AttachWorkflow for application/json ContentType.
+type AttachWorkflowJSONRequestBody AttachWorkflowJSONBody
+
+// CreateWorkStreamJSONRequestBody defines body for CreateWorkStream for application/json ContentType.
+type CreateWorkStreamJSONRequestBody = WorkStreamInput
+
+// UpdateWorkStreamJSONRequestBody defines body for UpdateWorkStream for application/json ContentType.
+type UpdateWorkStreamJSONRequestBody = WorkStreamInput
+
 // CreateWorkerJSONRequestBody defines body for CreateWorker for application/json ContentType.
 type CreateWorkerJSONRequestBody = WorkerInput
 
 // UpdateWorkerJSONRequestBody defines body for UpdateWorker for application/json ContentType.
 type UpdateWorkerJSONRequestBody = WorkerInput
+
+// CreateWorkflowJSONRequestBody defines body for CreateWorkflow for application/json ContentType.
+type CreateWorkflowJSONRequestBody = WorkflowInput
+
+// UpdateWorkflowJSONRequestBody defines body for UpdateWorkflow for application/json ContentType.
+type UpdateWorkflowJSONRequestBody = WorkflowInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1604,6 +2280,42 @@ type ServerInterface interface {
 
 	// (GET /tickets/{ticketId})
 	GetTicket(w http.ResponseWriter, r *http.Request, ticketId string)
+	// ApprovePhase Approve the current human-approval step
+	// (POST /tickets/{ticketId}/attempts/{attemptId}/approve)
+	ApprovePhase(w http.ResponseWriter, r *http.Request, ticketId string, attemptId string)
+	// RetryPhase Start a failed phase again
+	// (POST /tickets/{ticketId}/attempts/{attemptId}/retry)
+	RetryPhase(w http.ResponseWriter, r *http.Request, ticketId string, attemptId string)
+	// CloseTicket Close the ticket; a workflow in progress is cancelled
+	// (POST /tickets/{ticketId}/close)
+	CloseTicket(w http.ResponseWriter, r *http.Request, ticketId string)
+	// ListTicketEvents The ticket's history, newest first
+	// (GET /tickets/{ticketId}/events)
+	ListTicketEvents(w http.ResponseWriter, r *http.Request, ticketId string, params ListTicketEventsParams)
+	// UpdateTicketFields Edit the ticket's contract or work stream
+	// (PATCH /tickets/{ticketId}/fields)
+	UpdateTicketFields(w http.ResponseWriter, r *http.Request, ticketId string)
+	// ReopenTicket Move a closed ticket back to draft
+	// (POST /tickets/{ticketId}/reopen)
+	ReopenTicket(w http.ResponseWriter, r *http.Request, ticketId string)
+	// StartTicket Start the attached workflow at its first phase
+	// (POST /tickets/{ticketId}/start)
+	StartTicket(w http.ResponseWriter, r *http.Request, ticketId string)
+	// GetTicketWorkflow The pinned workflow with each phase's latest attempt
+	// (GET /tickets/{ticketId}/workflow)
+	GetTicketWorkflow(w http.ResponseWriter, r *http.Request, ticketId string)
+	// AttachWorkflow Pin the latest version of a workflow to the ticket
+	// (POST /tickets/{ticketId}/workflow)
+	AttachWorkflow(w http.ResponseWriter, r *http.Request, ticketId string)
+
+	// (GET /work-streams)
+	ListWorkStreams(w http.ResponseWriter, r *http.Request, params ListWorkStreamsParams)
+
+	// (POST /work-streams)
+	CreateWorkStream(w http.ResponseWriter, r *http.Request)
+
+	// (PATCH /work-streams/{workStreamId})
+	UpdateWorkStream(w http.ResponseWriter, r *http.Request, workStreamId string)
 
 	// (GET /workers)
 	ListWorkers(w http.ResponseWriter, r *http.Request)
@@ -1619,6 +2331,18 @@ type ServerInterface interface {
 
 	// (PUT /workers/{workerId})
 	UpdateWorker(w http.ResponseWriter, r *http.Request, workerId string)
+
+	// (GET /workflows)
+	ListWorkflows(w http.ResponseWriter, r *http.Request, params ListWorkflowsParams)
+
+	// (POST /workflows)
+	CreateWorkflow(w http.ResponseWriter, r *http.Request)
+
+	// (GET /workflows/{workflowId})
+	GetWorkflow(w http.ResponseWriter, r *http.Request, workflowId string)
+	// UpdateWorkflow Change a workflow; new phases add a version
+	// (PATCH /workflows/{workflowId})
+	UpdateWorkflow(w http.ResponseWriter, r *http.Request, workflowId string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2572,6 +3296,347 @@ func (siw *ServerInterfaceWrapper) GetTicket(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ApprovePhase operation middleware
+func (siw *ServerInterfaceWrapper) ApprovePhase(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", r.PathValue("attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApprovePhase(w, r, ticketId, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryPhase operation middleware
+func (siw *ServerInterfaceWrapper) RetryPhase(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", r.PathValue("attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryPhase(w, r, ticketId, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CloseTicket operation middleware
+func (siw *ServerInterfaceWrapper) CloseTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloseTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTicketEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListTicketEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTicketEventsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTicketEvents(w, r, ticketId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTicketFields operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTicketFields(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTicketFields(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReopenTicket operation middleware
+func (siw *ServerInterfaceWrapper) ReopenTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReopenTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartTicket operation middleware
+func (siw *ServerInterfaceWrapper) StartTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTicketWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) GetTicketWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTicketWorkflow(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AttachWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) AttachWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AttachWorkflow(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkStreams operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkStreams(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkStreamsParams
+
+	// ------------- Optional query parameter "projectId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "projectId", r.URL.Query(), &params.ProjectId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "projectId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkStreams(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWorkStream operation middleware
+func (siw *ServerInterfaceWrapper) CreateWorkStream(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWorkStream(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateWorkStream operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWorkStream(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workStreamId" -------------
+	var workStreamId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workStreamId", r.PathValue("workStreamId"), &workStreamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workStreamId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWorkStream(w, r, workStreamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWorkers operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkers(w http.ResponseWriter, r *http.Request) {
 
@@ -2669,6 +3734,105 @@ func (siw *ServerInterfaceWrapper) UpdateWorker(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateWorker(w, r, workerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkflows operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkflows(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkflowsParams
+
+	// ------------- Optional query parameter "archived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archived", r.URL.Query(), &params.Archived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archived"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archived", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkflows(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) CreateWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWorkflow(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workflowId" -------------
+	var workflowId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflowId", r.PathValue("workflowId"), &workflowId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflowId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkflow(w, r, workflowId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workflowId" -------------
+	var workflowId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflowId", r.PathValue("workflowId"), &workflowId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflowId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWorkflow(w, r, workflowId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2837,6 +4001,22 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/projects/{projectId}", wrapper.UpdateProject)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets", wrapper.ListTickets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}", wrapper.GetTicket)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/tickets/{ticketId}/fields", wrapper.UpdateTicketFields)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/events", wrapper.ListTicketEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/workflow", wrapper.GetTicketWorkflow)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/workflow", wrapper.AttachWorkflow)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/start", wrapper.StartTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/attempts/{attemptId}/approve", wrapper.ApprovePhase)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/attempts/{attemptId}/retry", wrapper.RetryPhase)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/close", wrapper.CloseTicket)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/reopen", wrapper.ReopenTicket)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workflows", wrapper.ListWorkflows)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workflows", wrapper.CreateWorkflow)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/workflows/{workflowId}", wrapper.GetWorkflow)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/workflows/{workflowId}", wrapper.UpdateWorkflow)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work-streams", wrapper.ListWorkStreams)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/work-streams", wrapper.CreateWorkStream)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/work-streams/{workStreamId}", wrapper.UpdateWorkStream)
 
 	return m
 }

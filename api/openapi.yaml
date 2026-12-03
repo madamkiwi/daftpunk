@@ -534,6 +534,232 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TicketDetail" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ticketId}/fields:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateTicketFields
+      summary: Edit the ticket's contract or work stream
+      description: Changes only the fields sent; an empty string clears a field. Nothing is written to GitHub yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TicketFieldsPatch" }
+      responses:
+        "200":
+          description: The ticket
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ticketId}/events:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listTicketEvents
+      summary: The ticket's history, newest first
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TicketEvent" } }
+  /tickets/{ticketId}/workflow:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTicketWorkflow
+      summary: The pinned workflow with each phase's latest attempt
+      responses:
+        "200":
+          description: The workflow, or null when none is attached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWorkflow" }
+    post:
+      operationId: attachWorkflow
+      summary: Pin the latest version of a workflow to the ticket
+      description: Refused while a workflow is in progress, for a closed ticket, and for a draft item.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workflowId]
+              properties:
+                workflowId: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /tickets/{ticketId}/start:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: startTicket
+      summary: Start the attached workflow at its first phase
+      description: Refused while any dependency is not confirmed closed; the message names each one.
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /tickets/{ticketId}/attempts/{attemptId}/approve:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+      - { name: attemptId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: approvePhase
+      summary: Approve the current human-approval step
+      description: Refused for a ticket that has not started, for a step that is not current, and while a dependency is open.
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /tickets/{ticketId}/attempts/{attemptId}/retry:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+      - { name: attemptId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: retryPhase
+      summary: Start a failed phase again
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /tickets/{ticketId}/close:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: closeTicket
+      summary: Close the ticket; a workflow in progress is cancelled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [completed, not_planned] }
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /tickets/{ticketId}/reopen:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: reopenTicket
+      summary: Move a closed ticket back to draft
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /workflows:
+    get:
+      operationId: listWorkflows
+      parameters:
+        - { name: archived, in: query, required: false, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Workflows with their latest version, templates first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Workflow" } }
+    post:
+      operationId: createWorkflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowInput" }
+      responses:
+        "201":
+          description: The workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /workflows/{workflowId}:
+    parameters:
+      - { name: workflowId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getWorkflow
+      responses:
+        "200":
+          description: The workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateWorkflow
+      summary: Change a workflow; new phases add a version
+      description: Changes only the fields sent. Tickets keep the version they pinned. Built-in templates cannot be changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowInput" }
+      responses:
+        "200":
+          description: The workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /work-streams:
+    get:
+      operationId: listWorkStreams
+      parameters:
+        - { name: projectId, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Work streams
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/WorkStream" } }
+    post:
+      operationId: createWorkStream
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkStreamInput" }
+      responses:
+        "201":
+          description: The work stream
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkStream" }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /work-streams/{workStreamId}:
+    parameters:
+      - { name: workStreamId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateWorkStream
+      description: Changes only the fields sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkStreamInput" }
+      responses:
+        "200":
+          description: The work stream
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkStream" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   responses:
     Invalid:
@@ -551,6 +777,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    TicketDetailResponse:
+      description: The ticket after the step
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TicketDetail" }
     Upstream:
       description: GitHub could not be reached or refused the request
       content:
@@ -772,7 +1003,8 @@ components:
       type: object
       required: [id, projectId, projectTitle, kind, repoOwner, repoName, issueNumber, url, title, issueState, stateReason,
         statusOption, state, priority, type, assignees, labels, fields, parentRef, archived, removed, blockedByOpen,
-        githubUpdatedAt, updatedAt]
+        githubUpdatedAt, updatedAt, objective, successCriteria, acceptanceTest, context, workStreamId, workflowName,
+        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt]
       properties:
         id: { type: string }
         projectId: { type: string }
@@ -798,6 +1030,18 @@ components:
         blockedByOpen: { type: integer, description: How many blocking issues are still open. }
         githubUpdatedAt: { type: string, format: date-time, nullable: true }
         updatedAt: { type: string, format: date-time }
+        objective: { type: string }
+        successCriteria: { type: string }
+        acceptanceTest: { type: string }
+        context: { type: string }
+        workStreamId: { type: string, nullable: true }
+        workflowName: { type: string, description: Empty when no workflow is attached. }
+        workflowStatus: { type: string, enum: [none, attached, in_progress, finished, cancelled] }
+        currentPhase: { type: string }
+        phaseStatus: { type: string, enum: ["", ready, running, blocked, failed] }
+        phaseAttemptId: { type: string, nullable: true }
+        blockedReason: { type: string }
+        startedAt: { type: string, format: date-time, nullable: true }
     Dependency:
       type: object
       required: [owner, repo, number, state, title, url, ticketId]
@@ -813,11 +1057,127 @@ components:
       allOf:
         - $ref: "#/components/schemas/Ticket"
         - type: object
-          required: [body, blockedBy, blocks]
+          required: [body, outputs, blockedBy, blocks]
           properties:
             body: { type: string }
+            outputs: { type: object, additionalProperties: true, description: Phase outputs by phase key. }
             blockedBy: { type: array, items: { $ref: "#/components/schemas/Dependency" } }
             blocks: { type: array, items: { $ref: "#/components/schemas/Dependency" } }
+    TicketFieldsPatch:
+      type: object
+      properties:
+        objective: { type: string }
+        successCriteria: { type: string }
+        acceptanceTest: { type: string }
+        context: { type: string }
+        workStreamId: { type: string, description: An empty string removes the ticket from its work stream. }
+    TicketEvent:
+      type: object
+      required: [id, kind, fromState, toState, source, detail, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, description: "imported, state_changed, closed, reopened, workflow_attached, workflow_started, phase_started, phase_running, phase_succeeded, phase_failed, phase_jump, phase_retried, phase_approved, workflow_finished" }
+        fromState: { type: string }
+        toState: { type: string }
+        source: { type: string, enum: [github, operator, workflow, dispatcher] }
+        detail: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+    PhaseCondition:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [github_checks, human_approval, webhook, http_check] }
+        prompt: { type: string }
+        checks: { type: array, items: { type: string } }
+        url: { type: string }
+    Phase:
+      type: object
+      required: [key, name, type]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [agent, gate, external, action] }
+        taskType: { type: string, enum: [planner, decomposer, executor, validator, deployer, investigator, operator, generic] }
+        goal: { type: string }
+        workerId: { type: string }
+        conditions: { type: array, items: { $ref: "#/components/schemas/PhaseCondition" } }
+        external:
+          type: object
+          required: [mode]
+          properties:
+            mode: { type: string, enum: [call, callback, poll] }
+            url: { type: string }
+            pollSeconds: { type: integer }
+            timeoutMinutes: { type: integer }
+        action: { type: string, enum: [merge_pr] }
+        onFailure:
+          type: object
+          required: [jumpTo, maxIterations]
+          properties:
+            jumpTo: { type: string }
+            maxIterations: { type: integer, minimum: 1, maximum: 20 }
+        ticketState: { $ref: "#/components/schemas/TicketState" }
+    PhaseView:
+      allOf:
+        - $ref: "#/components/schemas/Phase"
+        - type: object
+          required: [status, attempts, attemptId, error, approvedAt, current, approvalAsked]
+          properties:
+            status: { type: string, enum: [pending, ready, running, blocked, failed, succeeded, cancelled] }
+            attempts: { type: integer }
+            attemptId: { type: string, nullable: true }
+            error: { type: string }
+            approvedAt: { type: string, format: date-time, nullable: true }
+            current: { type: boolean }
+            approvalAsked: { type: boolean }
+    TicketWorkflow:
+      type: object
+      nullable: true
+      required: [workflowId, name, version, phases]
+      properties:
+        workflowId: { type: string }
+        name: { type: string }
+        version: { type: integer }
+        phases: { type: array, items: { $ref: "#/components/schemas/PhaseView" } }
+    Workflow:
+      type: object
+      required: [id, name, description, builtin, archived, version, versionId, phases, ticketsPinned, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        builtin: { type: boolean }
+        archived: { type: boolean }
+        version: { type: integer }
+        versionId: { type: string }
+        phases: { type: array, items: { $ref: "#/components/schemas/Phase" } }
+        ticketsPinned: { type: integer, description: Tickets whose workflow is attached or in progress on any version. }
+        updatedAt: { type: string, format: date-time }
+    WorkflowInput:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        phases: { type: array, items: { $ref: "#/components/schemas/Phase" } }
+        archived: { type: boolean }
+    WorkStream:
+      type: object
+      required: [id, projectId, title, plan, branch, tickets, updatedAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        title: { type: string }
+        plan: { type: string, description: Markdown. }
+        branch: { type: string }
+        tickets: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    WorkStreamInput:
+      type: object
+      properties:
+        projectId: { type: string }
+        title: { type: string }
+        plan: { type: string }
+        branch: { type: string }
     WorkerInput:
       type: object
       required: [name, model]
@@ -965,11 +1325,14 @@ components:
         submittedAt: { type: string, format: date-time, nullable: true }
     OverviewItem:
       type: object
-      required: [id, title, url]
+      required: [id, ticketId, title, url, ref, detail]
       properties:
-        id: { type: string }
+        id: { type: string, description: The ticket ID, or the phase attempt ID for phases and gates. }
+        ticketId: { type: string }
         title: { type: string }
         url: { type: string }
+        ref: { type: string, description: owner/repo#number }
+        detail: { type: string, description: The phase and why it is listed. }
     UsageWindow:
       type: object
       properties:
@@ -1012,9 +1375,10 @@ components:
             phases: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
         waiting:
           type: object
-          required: [reviews]
+          required: [reviews, tickets]
           properties:
             reviews: { type: array, items: { $ref: "#/components/schemas/OverviewReview" } }
+            tickets: { type: array, items: { $ref: "#/components/schemas/OverviewItem" }, description: Tickets whose current phase is ready for a worker. }
         needsAttention:
           type: object
           required: [reviews, feedback, tickets, phases, gates]

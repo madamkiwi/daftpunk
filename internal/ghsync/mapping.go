@@ -3,21 +3,15 @@ package ghsync
 import (
 	"regexp"
 	"strings"
+
+	"github.com/madamkiwi/daftpunk/internal/tickets"
 )
 
-// States are the ticket states in workflow order. The order matters to later stages, which only
-// move a ticket forward from a GitHub value it has not seen before.
-var States = []string{"draft", "planning", "awaiting_input", "executing", "awaiting_validation", "validated", "closed"}
-
-// ValidState reports whether s is a ticket state.
-func ValidState(s string) bool {
-	for _, v := range States {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
+// States and ValidState come from the ticket state machine.
+var (
+	States     = tickets.States
+	ValidState = tickets.ValidState
+)
 
 // MapStatus turns a Status field option into a ticket state. The operator's correction for the
 // option wins; otherwise the option's name decides:

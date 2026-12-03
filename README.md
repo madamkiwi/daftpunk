@@ -7,7 +7,7 @@ needs a human.
 
 ## Status
 
-Stages 1 to 7 of 9 are built:
+Stages 1 to 7 of 9 are built, and stage 8 is under way:
 
 1. **Server.** The server only listens on the loopback address. Database migrations run at
    startup, and only one server can use a given database at a time.
@@ -86,7 +86,29 @@ Stages 1 to 7 of 9 are built:
 
 Before building a later stage, read its section in `docs/design-rules.md`.
 
-Tickets, the workflow engine, the dispatcher, and the merge loop (stage 8) come next.
+8. **Tickets and workflows** (first of three parts). Nothing runs Claude Code yet.
+   - Every ticket state change goes through one guarded state machine and is recorded in the
+     ticket's history. Every route to closed (closing it yourself, finishing its workflow, the
+     issue closing on GitHub, or a mapping correction) records the same closed event, and
+     closing cancels a workflow in progress.
+   - A workflow is an ordered list of phases: agent (a worker runs a task type), gate (GitHub
+     checks, your approval, a webhook, or an HTTP check), external, and action (merging). A
+     phase can go back to an earlier one when it fails, a set number of times, then waits for
+     you. Seven templates ship: Implement, Standard, Fast Track, Full Pipeline, Subticket,
+     Triage, and Generic Task. Editing a workflow adds a version, and tickets keep the one they
+     pinned.
+   - On a ticket you attach a workflow, start it, approve steps that ask for approval, retry a
+     failed step, close it, or reopen it. Starting, claiming a step, and approving all use one
+     dependency check, and a blocker not confirmed closed counts as open. Approvals are
+     refused for a ticket that has not started and for a step that is not current. Every step
+     is safe to repeat.
+   - Each ticket also keeps a contract (objective, success criteria, acceptance test, context)
+     and can join a work stream. Edits change only the fields sent.
+   - The tray lists running steps as in flight, ready steps as waiting, and failed steps and
+     approvals as needing attention.
+
+The dispatcher and the worker tools (8b), then the merge loop and the GitHub checks gate (8c),
+come next.
 
 ## Requirements
 

@@ -2,6 +2,7 @@ package overview_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/madamkiwi/daftpunk/internal/overview"
@@ -57,5 +58,86 @@ func TestOverviewSortsWork(t *testing.T) {
 	}
 	if o.InFlight.Tickets == nil || o.NeedsAttention.Gates == nil || o.Usage.Windows == nil {
 		t.Fatal("lists for later stages must be empty, not null")
+	}
+}
+
+func TestOverviewListsTicketPhasesAndApprovals(t *testing.T) {
+	app, err := startup.Start(context.Background(), testutil.Config(t, testutil.NewDatabase(t)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	ctx := context.Background()
+	var project string
+	if err := app.Pool.QueryRow(ctx, `INSERT INTO projects (github_id, owner, number) VALUES ('P', 'acme', 1) RETURNING id::text`).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	ticket := func(n int) string {
+		var id string
+		if err := app.Pool.QueryRow(ctx, `INSERT INTO tickets (project_id, item_id, kind, repo_owner, repo_name, issue_number, title)
+			VALUES ($1::uuid, $2, 'issue', 'acme', 'widgets', $3, 'T') RETURNING id::text`, project, fmt.Sprint("i", n), n).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	wf := func(name string) string {
+		var id string
+		_ = app.Pool.QueryRow(ctx, `SELECT id::text FROM workflows WHERE name = $1`, name).Scan(&id)
+		return id
+	}
+	attempt := func(id string) string {
+		var a string
+		_ = app.Pool.QueryRow(ctx, `SELECT phase_attempt_id::text FROM tickets WHERE id::text = $1`, id).Scan(&a)
+		return a
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ready := ticket(1)
+	must(app.Engine.Attach(ctx, ready, wf("Fast Track"), "operator"))
+	must(app.Engine.Start(ctx, ready, "operator"))
+
+	running := ticket(2)
+	must(app.Engine.Attach(ctx, running, wf("Fast Track"), "operator"))
+	must(app.Engine.Start(ctx, running, "operator"))
+	must(app.Engine.Begin(ctx, running, attempt(running), "dispatcher"))
+
+	approval := ticket(3)
+	must(app.Engine.Attach(ctx, approval, wf("Triage"), "operator"))
+	must(app.Engine.Start(ctx, approval, "operator"))
+	a := attempt(approval)
+	must(app.Engine.Begin(ctx, approval, a, "dispatcher"))
+	must(app.Engine.Succeed(ctx, approval, a, nil, "dispatcher"))
+
+	failed := ticket(4)
+	must(app.Engine.Attach(ctx, failed, wf("Generic Task"), "operator"))
+	must(app.Engine.Start(ctx, failed, "operator"))
+	must(app.Engine.Fail(ctx, failed, attempt(failed), "worker gave up", "dispatcher"))
+
+	// Waiting on a dependency: attached, not started, so never offered for approval (R7).
+	blocked := ticket(5)
+	must(app.Engine.Attach(ctx, blocked, wf("Triage"), "operator"))
+	if _, err := app.Pool.Exec(ctx, `INSERT INTO ticket_dependencies (ticket_id, blocker_owner, blocker_repo, blocker_number, blocker_state)
+		VALUES ($1::uuid, 'acme', 'widgets', 99, 'open')`, blocked); err != nil {
+		t.Fatal(err)
+	}
+
+	o, err := overview.Build(ctx, overview.Deps{Pool: app.Pool, Tracker: app.Tracker, Limiter: app.Limiter, Gate: app.Gate, Settings: app.Settings})
+	must(err)
+	if len(o.Waiting.Tickets) != 1 || o.Waiting.Tickets[0].ID != ready {
+		t.Errorf("a ready phase waits: %+v", o.Waiting.Tickets)
+	}
+	if len(o.InFlight.Tickets) != 1 || o.InFlight.Tickets[0].ID != running || len(o.InFlight.Phases) != 1 {
+		t.Errorf("only a running phase is in flight: %+v", o.InFlight)
+	}
+	if len(o.NeedsAttention.Gates) != 1 || o.NeedsAttention.Gates[0].TicketID != approval || o.NeedsAttention.Gates[0].Ref != "acme/widgets#3" {
+		t.Errorf("one approval is asked for: %+v", o.NeedsAttention.Gates)
+	}
+	if len(o.NeedsAttention.Tickets) != 1 || o.NeedsAttention.Tickets[0].ID != failed || len(o.NeedsAttention.Phases) != 1 {
+		t.Errorf("a failed phase needs attention: %+v", o.NeedsAttention)
 	}
 }

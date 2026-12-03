@@ -575,6 +575,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tickets/{ticketId}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit the ticket's contract or work stream
+         * @description Changes only the fields sent; an empty string clears a field. Nothing is written to GitHub yet.
+         */
+        patch: operations["updateTicketFields"];
+        trace?: never;
+    };
+    "/tickets/{ticketId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        /** The ticket's history, newest first */
+        get: operations["listTicketEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/workflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        /** The pinned workflow with each phase's latest attempt */
+        get: operations["getTicketWorkflow"];
+        put?: never;
+        /**
+         * Pin the latest version of a workflow to the ticket
+         * @description Refused while a workflow is in progress, for a closed ticket, and for a draft item.
+         */
+        post: operations["attachWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the attached workflow at its first phase
+         * @description Refused while any dependency is not confirmed closed; the message names each one.
+         */
+        post: operations["startTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/attempts/{attemptId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the current human-approval step
+         * @description Refused for a ticket that has not started, for a step that is not current, and while a dependency is open.
+         */
+        post: operations["approvePhase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/attempts/{attemptId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a failed phase again */
+        post: operations["retryPhase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close the ticket; a workflow in progress is cancelled */
+        post: operations["closeTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a closed ticket back to draft */
+        post: operations["reopenTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkflows"];
+        put?: never;
+        post: operations["createWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getWorkflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a workflow; new phases add a version
+         * @description Changes only the fields sent. Tickets keep the version they pinned. Built-in templates cannot be changed.
+         */
+        patch: operations["updateWorkflow"];
+        trace?: never;
+    };
+    "/work-streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkStreams"];
+        put?: never;
+        post: operations["createWorkStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-streams/{workStreamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workStreamId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Changes only the fields sent. */
+        patch: operations["updateWorkStream"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -830,6 +1070,22 @@ export interface components {
             githubUpdatedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
+            objective: string;
+            successCriteria: string;
+            acceptanceTest: string;
+            context: string;
+            workStreamId: string | null;
+            /** @description Empty when no workflow is attached. */
+            workflowName: string;
+            /** @enum {string} */
+            workflowStatus: "none" | "attached" | "in_progress" | "finished" | "cancelled";
+            currentPhase: string;
+            /** @enum {string} */
+            phaseStatus: "" | "ready" | "running" | "blocked" | "failed";
+            phaseAttemptId: string | null;
+            blockedReason: string;
+            /** Format: date-time */
+            startedAt: string | null;
         };
         Dependency: {
             owner: string;
@@ -843,8 +1099,121 @@ export interface components {
         };
         TicketDetail: components["schemas"]["Ticket"] & {
             body: string;
+            /** @description Phase outputs by phase key. */
+            outputs: {
+                [key: string]: unknown;
+            };
             blockedBy: components["schemas"]["Dependency"][];
             blocks: components["schemas"]["Dependency"][];
+        };
+        TicketFieldsPatch: {
+            objective?: string;
+            successCriteria?: string;
+            acceptanceTest?: string;
+            context?: string;
+            /** @description An empty string removes the ticket from its work stream. */
+            workStreamId?: string;
+        };
+        TicketEvent: {
+            /** Format: int64 */
+            id: number;
+            /** @description imported, state_changed, closed, reopened, workflow_attached, workflow_started, phase_started, phase_running, phase_succeeded, phase_failed, phase_jump, phase_retried, phase_approved, workflow_finished */
+            kind: string;
+            fromState: string;
+            toState: string;
+            /** @enum {string} */
+            source: "github" | "operator" | "workflow" | "dispatcher";
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PhaseCondition: {
+            /** @enum {string} */
+            type: "github_checks" | "human_approval" | "webhook" | "http_check";
+            prompt?: string;
+            checks?: string[];
+            url?: string;
+        };
+        Phase: {
+            key: string;
+            name: string;
+            /** @enum {string} */
+            type: "agent" | "gate" | "external" | "action";
+            /** @enum {string} */
+            taskType?: "planner" | "decomposer" | "executor" | "validator" | "deployer" | "investigator" | "operator" | "generic";
+            goal?: string;
+            workerId?: string;
+            conditions?: components["schemas"]["PhaseCondition"][];
+            external?: {
+                /** @enum {string} */
+                mode: "call" | "callback" | "poll";
+                url?: string;
+                pollSeconds?: number;
+                timeoutMinutes?: number;
+            };
+            /** @enum {string} */
+            action?: "merge_pr";
+            onFailure?: {
+                jumpTo: string;
+                maxIterations: number;
+            };
+            ticketState?: components["schemas"]["TicketState"];
+        };
+        PhaseView: components["schemas"]["Phase"] & {
+            /** @enum {string} */
+            status: "pending" | "ready" | "running" | "blocked" | "failed" | "succeeded" | "cancelled";
+            attempts: number;
+            attemptId: string | null;
+            error: string;
+            /** Format: date-time */
+            approvedAt: string | null;
+            current: boolean;
+            approvalAsked: boolean;
+        };
+        TicketWorkflow: {
+            workflowId: string;
+            name: string;
+            version: number;
+            phases: components["schemas"]["PhaseView"][];
+        } | null;
+        Workflow: {
+            id: string;
+            name: string;
+            description: string;
+            builtin: boolean;
+            archived: boolean;
+            version: number;
+            versionId: string;
+            phases: components["schemas"]["Phase"][];
+            /** @description Tickets whose workflow is attached or in progress on any version. */
+            ticketsPinned: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkflowInput: {
+            name?: string;
+            description?: string;
+            phases?: components["schemas"]["Phase"][];
+            archived?: boolean;
+        };
+        WorkStream: {
+            id: string;
+            projectId: string;
+            title: string;
+            /** @description Markdown. */
+            plan: string;
+            branch: string;
+            tickets: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkStreamInput: {
+            projectId?: string;
+            title?: string;
+            plan?: string;
+            branch?: string;
         };
         WorkerInput: {
             name: string;
@@ -989,9 +1358,15 @@ export interface components {
             submittedAt?: string | null;
         };
         OverviewItem: {
+            /** @description The ticket ID */
             id: string;
+            ticketId: string;
             title: string;
             url: string;
+            /** @description owner/repo#number */
+            ref: string;
+            /** @description The phase and why it is listed. */
+            detail: string;
         };
         UsageWindow: {
             name?: string;
@@ -1030,6 +1405,8 @@ export interface components {
             };
             waiting: {
                 reviews: components["schemas"]["OverviewReview"][];
+                /** @description Tickets whose current phase is ready for a worker. */
+                tickets: components["schemas"]["OverviewItem"][];
             };
             needsAttention: {
                 reviews: components["schemas"]["OverviewReview"][];
@@ -1220,6 +1597,15 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The ticket after the step */
+        TicketDetailResponse: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TicketDetail"];
             };
         };
         /** @description GitHub could not be reached or refused the request */
@@ -2160,6 +2546,366 @@ export interface operations {
                     "application/json": components["schemas"]["TicketDetail"];
                 };
             };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTicketFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketFieldsPatch"];
+            };
+        };
+        responses: {
+            /** @description The ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDetail"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTicketEvents: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketEvent"][];
+                };
+            };
+        };
+    };
+    getTicketWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflow, or null when none is attached */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketWorkflow"];
+                };
+            };
+        };
+    };
+    attachWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    workflowId: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    startTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    approvePhase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    retryPhase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    closeTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "completed" | "not_planned";
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    reopenTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listWorkflows: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflows with their latest version, templates first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"][];
+                };
+            };
+        };
+    };
+    createWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowInput"];
+            };
+        };
+        responses: {
+            /** @description The workflow */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowInput"];
+            };
+        };
+        responses: {
+            /** @description The workflow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listWorkStreams: {
+        parameters: {
+            query?: {
+                projectId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Work streams */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkStream"][];
+                };
+            };
+        };
+    };
+    createWorkStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkStreamInput"];
+            };
+        };
+        responses: {
+            /** @description The work stream */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkStream"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+        };
+    };
+    updateWorkStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workStreamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkStreamInput"];
+            };
+        };
+        responses: {
+            /** @description The work stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkStream"];
+                };
+            };
+            400: components["responses"]["Invalid"];
             404: components["responses"]["NotFound"];
         };
     };

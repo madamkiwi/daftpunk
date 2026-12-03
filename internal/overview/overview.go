@@ -3,8 +3,8 @@
 //
 // "In flight" means a live process or a running review. A queued review is waiting, not active,
 // and a recently modified session file is never treated as evidence of active work. Tickets,
-// workflow phases, and approval gates arrive with the dispatcher (stage 8); their lists are empty
-// until then.
+// workflow phases, and approval gates come from the workflow engine. A ticket counts as in flight
+// only while a phase is running; a ready phase is waiting for a worker.
 package overview
 
 import (
@@ -51,6 +51,7 @@ type InFlight struct {
 
 type Waiting struct {
 	Reviews []Review `json:"reviews"`
+	Tickets []Item   `json:"tickets"`
 }
 
 type NeedsAttention struct {
@@ -61,11 +62,14 @@ type NeedsAttention struct {
 	Gates    []Item     `json:"gates"`
 }
 
-// Item is a placeholder shape for lists that later stages fill.
+// Item is a ticket, or one of its phases, in the tray.
 type Item struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	ID       string `json:"id"`
+	TicketID string `json:"ticketId"`
+	Title    string `json:"title"`
+	URL      string `json:"url"`
+	Ref      string `json:"ref"`
+	Detail   string `json:"detail"`
 }
 
 type Run struct {
@@ -111,7 +115,7 @@ func Build(ctx context.Context, d Deps) (Overview, error) {
 	cur := d.Settings.Get()
 	o := Overview{
 		InFlight:       InFlight{Runs: []Run{}, Reviews: []Review{}, Tickets: []Item{}, Phases: []Item{}},
-		Waiting:        Waiting{Reviews: []Review{}},
+		Waiting:        Waiting{Reviews: []Review{}, Tickets: []Item{}},
 		NeedsAttention: NeedsAttention{Reviews: []Review{}, Feedback: []Feedback{}, Tickets: []Item{}, Phases: []Item{}, Gates: []Item{}},
 	}
 	o.Capacity.HarnessInUse, o.Capacity.HarnessMax = d.Limiter.Stats()
@@ -172,6 +176,10 @@ func Build(ctx context.Context, d Deps) (Overview, error) {
 	}
 	rows.Close()
 
+	if err := tickets(ctx, d, &o); err != nil {
+		return o, err
+	}
+
 	rows, err = d.Pool.Query(ctx, `SELECT id::text, repo_owner, repo_name, pr_number, pr_url, pr_title, author, state, url,
 		submitted_at FROM pr_feedback WHERE status = 'new' ORDER BY COALESCE(submitted_at, created_at) DESC LIMIT 50`)
 	if err != nil {
@@ -188,4 +196,58 @@ func Build(ctx context.Context, d Deps) (Overview, error) {
 	}
 	rows.Close()
 	return o, rows.Err()
+}
+
+// tickets fills the ticket and phase lists. Only tickets on followed, open projects whose
+// workflow is in progress appear, so a ticket still waiting on its dependencies is never offered
+// for approval (design rule R7).
+func tickets(ctx context.Context, d Deps, o *Overview) error {
+	rows, err := d.Pool.Query(ctx, `SELECT t.id::text, coalesce(t.phase_attempt_id::text, ''), t.title, t.url,
+			CASE WHEN t.issue_number IS NULL THEN '' ELSE t.repo_owner || '/' || t.repo_name || '#' || t.issue_number END,
+			t.current_phase, t.phase_status, t.blocked_reason, t.state,
+			coalesce(a.approved_at IS NULL, false) AND coalesce((v.phases @> jsonb_build_array(jsonb_build_object('key', t.current_phase,
+				'conditions', jsonb_build_array(jsonb_build_object('type', 'human_approval'))))), false)
+		FROM tickets t JOIN projects p ON p.id = t.project_id
+		LEFT JOIN phase_attempts a ON a.id = t.phase_attempt_id
+		LEFT JOIN workflow_versions v ON v.id = t.workflow_version_id
+		WHERE p.followed AND NOT p.closed AND t.removed_at IS NULL AND t.workflow_status = 'in_progress'
+		ORDER BY t.priority, t.updated_at`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it Item
+		var attempt, phase, status, reason, state string
+		var asksApproval bool
+		if err := rows.Scan(&it.TicketID, &attempt, &it.Title, &it.URL, &it.Ref, &phase, &status, &reason, &state,
+			&asksApproval); err != nil {
+			return err
+		}
+		ticket := it
+		ticket.ID = it.TicketID
+		phaseItem := it
+		phaseItem.ID = attempt
+		switch status {
+		case "running":
+			ticket.Detail = phase + " is running"
+			phaseItem.Detail = phase
+			o.InFlight.Tickets = append(o.InFlight.Tickets, ticket)
+			o.InFlight.Phases = append(o.InFlight.Phases, phaseItem)
+		case "ready":
+			ticket.Detail = phase + " is ready for a worker"
+			o.Waiting.Tickets = append(o.Waiting.Tickets, ticket)
+		case "failed":
+			ticket.Detail = phase + " failed: " + reason
+			phaseItem.Detail = reason
+			o.NeedsAttention.Tickets = append(o.NeedsAttention.Tickets, ticket)
+			o.NeedsAttention.Phases = append(o.NeedsAttention.Phases, phaseItem)
+		case "blocked":
+			if asksApproval {
+				phaseItem.Detail = phase + " needs your approval"
+				o.NeedsAttention.Gates = append(o.NeedsAttention.Gates, phaseItem)
+			}
+		}
+	}
+	return rows.Err()
 }

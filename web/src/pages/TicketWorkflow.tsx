@@ -1,0 +1,253 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, unwrap, type PhaseView, type TicketDetail } from "../api/client";
+import { Badge, Hint } from "../components/Badge";
+import { Ago } from "../components/Refs";
+
+function useTicketStep(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (fn: () => Promise<unknown>) => fn(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+      qc.invalidateQueries({ queryKey: ["workflows", "ticket", id] });
+    },
+  });
+}
+
+function phaseKind(p: PhaseView) {
+  if (p.type === "agent") return p.taskType ?? "agent";
+  if (p.type === "gate") return (p.conditions ?? []).map((c) => c.type.replaceAll("_", " ")).join(" + ");
+  if (p.type === "action") return p.action?.replaceAll("_", " ") ?? "action";
+  return `external ${p.external?.mode ?? ""}`;
+}
+
+function PhaseRow({ p, i, t, step }: { p: PhaseView; i: number; t: TicketDetail; step: ReturnType<typeof useTicketStep> }) {
+  const path = { params: { path: { ticketId: t.id, attemptId: p.attemptId ?? "" } } };
+  const canApprove = p.current && p.approvalAsked && p.status === "blocked" && !p.approvedAt;
+  const canRetry = p.current && p.status === "failed";
+  return (
+    <li className={`flex flex-wrap items-start gap-2 px-3 py-2 ${p.current ? "bg-accent/[0.04]" : ""}`}>
+      <span className="w-5 pt-0.5 text-right font-mono text-[11px] text-white/30">{i + 1}</span>
+      <div className="min-w-[12rem] flex-1 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`text-[13px] ${p.current ? "font-medium text-white/95" : "text-white/75"}`}>{p.name}</span>
+          <span className="text-[11px] text-white/40">{phaseKind(p)}</span>
+          {p.onFailure && (
+            <Hint text={`On failure, go back to ${p.onFailure.jumpTo}, at most ${p.onFailure.maxIterations} times; then wait for you.`}>
+              <span className="text-[11px] text-white/30">↺ {p.onFailure.jumpTo}</span>
+            </Hint>
+          )}
+        </div>
+        {p.goal && <div className="text-[11.5px] text-white/45">{p.goal}</div>}
+        {p.approvalAsked && (p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt && (
+          <div className="text-[11.5px] text-amber-100/70">{(p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt}</div>
+        )}
+        {p.error && <div className="text-[11.5px] text-red-300/90">{p.error}</div>}
+        {p.current && t.blockedReason && p.status === "blocked" && <div className="text-[11.5px] text-white/45">{t.blockedReason}</div>}
+      </div>
+      <div className="flex items-center gap-1.5">
+        {p.attempts > 1 && <span className="text-[11px] text-white/35">attempt {p.attempts}</span>}
+        <Badge value={p.status} title={p.status === "ready" ? "Ready for a worker. The dispatcher arrives in the next part of this stage." : undefined} />
+        {canApprove && (
+          <button className="btn btn-accent" disabled={step.isPending}
+            onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/attempts/{attemptId}/approve", path)))}>
+            Approve
+          </button>
+        )}
+        {canRetry && (
+          <button className="btn" disabled={step.isPending}
+            onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/attempts/{attemptId}/retry", path)))}>
+            Retry
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+// WorkflowPanel attaches, starts, and follows the ticket's workflow. Nothing here runs Claude
+// Code yet: agent phases become ready and wait for the dispatcher.
+export function WorkflowPanel({ t }: { t: TicketDetail }) {
+  const step = useTicketStep(t.id);
+  const [choice, setChoice] = useState("");
+  const tw = useQuery({
+    queryKey: ["workflows", "ticket", t.id, t.updatedAt],
+    queryFn: () => unwrap(api.GET("/tickets/{ticketId}/workflow", { params: { path: { ticketId: t.id } } })),
+  });
+  const workflows = useQuery({ queryKey: ["workflows", "list"], queryFn: () => unwrap(api.GET("/workflows")) });
+  const p = { params: { path: { ticketId: t.id } } };
+  const canAttach = t.kind === "issue" && t.state !== "closed" && t.workflowStatus !== "in_progress";
+
+  return (
+    <div className="panel space-y-3 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="label">Workflow</div>
+        {tw.data && (
+          <span className="text-[12.5px] text-white/80">
+            {tw.data.name} <span className="text-white/35">version {tw.data.version}</span>
+          </span>
+        )}
+        {t.workflowStatus !== "none" && <Badge value={t.workflowStatus} />}
+        <div className="ml-auto flex flex-wrap gap-1.5">
+          {t.workflowStatus === "attached" && (
+            <Hint text={t.blockedByOpen > 0 ? "It will be refused while a blocking issue is open." : "Start at the first phase."}>
+              <button className="btn btn-accent" disabled={step.isPending} onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/start", p)))}>
+                Start
+              </button>
+            </Hint>
+          )}
+          {t.state !== "closed" ? (
+            <>
+              <button className="btn" disabled={step.isPending}
+                onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/close", { ...p, body: { reason: "completed" } })))}>
+                Close as done
+              </button>
+              <button className="btn" disabled={step.isPending}
+                onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/close", { ...p, body: { reason: "not_planned" } })))}>
+                Close as not planned
+              </button>
+            </>
+          ) : (
+            <button className="btn" disabled={step.isPending} onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/reopen", p)))}>
+              Reopen
+            </button>
+          )}
+        </div>
+      </div>
+
+      {t.kind === "draft" && <p className="text-[12px] text-white/45">A draft item has no issue yet, so it cannot have a workflow.</p>}
+      {canAttach && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Workflow"
+            className="rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[12px] text-white/80">
+            <option value="">{t.workflowStatus === "attached" ? "Replace with another workflow…" : "Choose a workflow…"}</option>
+            {workflows.data?.filter((w) => !w.archived).map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+          <button className="btn" disabled={!choice || step.isPending}
+            onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/workflow", { ...p, body: { workflowId: choice } })).then(() => setChoice("")))}>
+            Attach
+          </button>
+          {choice && <span className="text-[11.5px] text-white/40">{workflows.data?.find((w) => w.id === choice)?.description}</span>}
+        </div>
+      )}
+      {step.error && <p className="text-[12px] text-red-300">{String(step.error.message)}</p>}
+
+      {tw.data && (
+        <ol className="divide-y divide-white/5 rounded-md border border-white/10">
+          {tw.data.phases.map((ph, i) => (
+            <PhaseRow key={ph.key} p={ph} i={i} t={t} step={step} />
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+type Draft = { objective: string; successCriteria: string; acceptanceTest: string; context: string };
+const contractFields: { key: keyof Draft; label: string; hint: string }[] = [
+  { key: "objective", label: "Objective", hint: "What the ticket must achieve." },
+  { key: "successCriteria", label: "Success criteria", hint: "How to tell it is done." },
+  { key: "acceptanceTest", label: "Acceptance test", hint: "The check a validator runs." },
+  { key: "context", label: "Context", hint: "Anything a worker should know." },
+];
+
+// Contract edits the ticket's local contract. It keeps its own draft and sends only the fields
+// that changed, so a live refresh never discards typing and an edit never clears another field.
+export function Contract({ t }: { t: TicketDetail }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<Partial<Draft>>({});
+  const changed = Object.keys(draft).length > 0;
+  const save = useMutation({
+    mutationFn: () => unwrap(api.PATCH("/tickets/{ticketId}/fields", { params: { path: { ticketId: t.id } }, body: draft })),
+    onSuccess: () => {
+      setDraft({});
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+  return (
+    <div className="panel space-y-2 p-3">
+      <div className="flex items-center gap-2">
+        <div className="label">Contract</div>
+        <span className="text-[11px] text-white/35">Kept in daftpunk; written back to the issue from stage 9.</span>
+      </div>
+      <div className="grid gap-2 md:grid-cols-2">
+        {contractFields.map((f) => (
+          <label key={f.key} className="space-y-0.5">
+            <span className="text-[11.5px] text-white/55">{f.label}</span>
+            <textarea
+              rows={3}
+              value={draft[f.key] ?? t[f.key]}
+              placeholder={f.hint}
+              onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
+              className="w-full resize-y rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-white/85 outline-none placeholder:text-white/25 focus:border-accent/50"
+            />
+          </label>
+        ))}
+      </div>
+      {changed && (
+        <div className="flex gap-1.5">
+          <button className="btn btn-accent" disabled={save.isPending} onClick={() => save.mutate()}>
+            Save
+          </button>
+          <button className="btn" onClick={() => setDraft({})}>
+            Discard
+          </button>
+        </div>
+      )}
+      {save.error && <p className="text-[12px] text-red-300">{String(save.error.message)}</p>}
+    </div>
+  );
+}
+
+const eventText: Record<string, string> = {
+  imported: "copied from GitHub",
+  state_changed: "state changed",
+  closed: "closed",
+  reopened: "reopened",
+  workflow_attached: "workflow attached",
+  workflow_started: "workflow started",
+  phase_started: "phase started",
+  phase_running: "phase claimed by a worker",
+  phase_succeeded: "phase succeeded",
+  phase_failed: "phase failed",
+  phase_jump: "went back after a failure",
+  phase_retried: "phase retried",
+  phase_approved: "approved",
+  workflow_finished: "workflow finished",
+};
+
+export function History({ id, updatedAt }: { id: string; updatedAt: string }) {
+  const ev = useQuery({
+    queryKey: ["tickets", "events", id, updatedAt],
+    queryFn: () => unwrap(api.GET("/tickets/{ticketId}/events", { params: { path: { ticketId: id }, query: { limit: 50 } } })),
+  });
+  return (
+    <div className="panel space-y-2 p-3">
+      <div className="label">History</div>
+      {ev.data?.length === 0 && <p className="text-[12px] text-white/35">Nothing yet.</p>}
+      <ul className="space-y-1">
+        {ev.data?.map((e) => (
+          <li key={e.id} className="flex flex-wrap items-baseline gap-2 text-[12px]">
+            <Ago at={e.createdAt} />
+            <span className="text-white/75">{eventText[e.kind] ?? e.kind.replaceAll("_", " ")}</span>
+            {e.toState && e.fromState !== e.toState && (
+              <span className="text-white/45">
+                {e.fromState ? `${e.fromState.replaceAll("_", " ")} → ` : ""}
+                {e.toState.replaceAll("_", " ")}
+              </span>
+            )}
+            {typeof e.detail.phase === "string" && <span className="font-mono text-[11px] text-white/45">{e.detail.phase}</span>}
+            {typeof e.detail.reason === "string" && <span className="text-white/40">{e.detail.reason}</span>}
+            <span className="text-[11px] text-white/30">by {e.source}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

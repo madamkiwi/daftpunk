@@ -11,7 +11,7 @@ const topicQueries: Record<string, string[]> = {
   feedback: ["feedback", "overview"],
   sessions: ["sessions"],
   settings: ["settings", "overview", "projects", "sync"],
-  tickets: ["tickets", "projects", "sync"],
+  tickets: ["tickets", "projects", "sync", "workflows", "overview", "work-streams"],
 };
 
 type Status = "connecting" | "live" | "reconnecting";
