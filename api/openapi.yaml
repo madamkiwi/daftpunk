@@ -1,0 +1,377 @@
+openapi: 3.0.3
+info:
+  title: Daftpunk REST API
+  version: 0.1.0
+  description: |
+    Local control plane for one operator's agentic software delivery. Served only on the
+    loopback address. Requests need no credentials; the server rejects any request whose Host is
+    not localhost, 127.0.0.1, or ::1, any Origin that does not match the Host, and any cross-site
+    fetch.
+servers:
+  - url: /api/v1
+paths:
+  /system:
+    get:
+      operationId: getSystem
+      summary: Tool status, harness capacity, and the plan limit and overage guard
+      responses:
+        "200":
+          description: Current system status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SystemStatus" }
+  /settings:
+    get:
+      operationId: getSettings
+      responses:
+        "200":
+          description: Effective operator settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsEnvelope" }
+    patch:
+      operationId: patchSettings
+      summary: Merge a partial settings document; applies immediately without a restart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Settings after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsEnvelope" }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /workers:
+    get:
+      operationId: listWorkers
+      responses:
+        "200":
+          description: Worker library
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Worker" } }
+    post:
+      operationId: createWorker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkerInput" }
+      responses:
+        "201":
+          description: Created worker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Worker" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /workers/{workerId}:
+    parameters:
+      - { name: workerId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getWorker
+      responses:
+        "200":
+          description: Worker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Worker" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateWorker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkerInput" }
+      responses:
+        "200":
+          description: Updated worker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Worker" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteWorker
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /prompts:
+    get:
+      operationId: listPrompts
+      responses:
+        "200":
+          description: Every registered built-in prompt with its current text
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Prompt" } }
+  /prompts/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: overridePrompt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        "200":
+          description: Prompt after the override
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Prompt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: resetPrompt
+      responses:
+        "200":
+          description: Prompt after reset to its default
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Prompt" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /runs:
+    get:
+      operationId: listRuns
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: Recent harness runs, newest first, with live progress for runs in flight
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Run" } }
+  /runs/{runId}:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRun
+      responses:
+        "200":
+          description: Run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  responses:
+    Invalid:
+      description: The request was not valid
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: No such resource
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: The change conflicts with current state
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        problems: { type: array, items: { type: string } }
+    SystemStatus:
+      type: object
+      required: [gh, claude, harness, usage]
+      properties:
+        gh: { $ref: "#/components/schemas/GhStatus" }
+        claude: { $ref: "#/components/schemas/ClaudeStatus" }
+        harness:
+          type: object
+          required: [running, limit]
+          properties:
+            running: { type: integer }
+            limit: { type: integer }
+        usage: { $ref: "#/components/schemas/UsageGate" }
+    GhStatus:
+      type: object
+      properties:
+        checkedAt: { type: string, format: date-time }
+        version: { type: string }
+        login: { type: string }
+        scopes: { type: array, items: { type: string } }
+        missingScopes: { type: array, items: { type: string } }
+        ok: { type: boolean }
+        problems: { type: array, items: { type: string } }
+    ClaudeStatus:
+      type: object
+      properties:
+        checkedAt: { type: string, format: date-time }
+        version: { type: string }
+        loggedIn: { type: boolean }
+        authMethod: { type: string }
+        loginExpiresAt: { type: string }
+        ok: { type: boolean }
+        problems: { type: array, items: { type: string } }
+    UsageGate:
+      type: object
+      description: Plan limit and overage guard. While open is false, new runs wait; live runs continue.
+      required: [open, thresholdPercent, allowOverage, usingOverage]
+      properties:
+        open: { type: boolean }
+        reason: { type: string }
+        reopensAt: { type: string, format: date-time, nullable: true }
+        windows:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              utilization: { type: number, format: double, description: Fraction from 0 to 1 }
+              resetsAt: { type: string, format: date-time }
+              status: { type: string }
+        status: { type: string }
+        usingOverage: { type: boolean }
+        overageStatus: { type: string }
+        overageResetsAt: { type: string, format: date-time, nullable: true }
+        observedAt: { type: string, format: date-time, nullable: true }
+        thresholdPercent: { type: integer }
+        allowOverage: { type: boolean }
+    SettingsEnvelope:
+      type: object
+      required: [settings, stored]
+      properties:
+        stored:
+          type: boolean
+          description: False until the operator first saves; until then environment defaults apply.
+        settings: { $ref: "#/components/schemas/Settings" }
+    Settings:
+      type: object
+      properties:
+        harness:
+          type: object
+          properties:
+            maxConcurrent: { type: integer, minimum: 1 }
+            planLimitStopPercent: { type: integer, minimum: 0, maximum: 100 }
+            allowOverage: { type: boolean }
+            settingSources: { type: string }
+            strictMcp: { type: boolean }
+            excludeDynamicSections: { type: boolean }
+            bare: { type: boolean }
+        review:
+          type: object
+          properties:
+            workerId: { type: string }
+            publish: { type: boolean }
+            concurrency: { type: integer, minimum: 1 }
+        feedback:
+          type: object
+          properties:
+            workerId: { type: string }
+        taskAssignments:
+          type: object
+          additionalProperties: { type: string }
+        delivery:
+          type: object
+          properties:
+            mode: { type: string, enum: [trunk, stream_branch] }
+            baseBranch: { type: string }
+            maxBranchAgeHours: { type: integer }
+    WorkerInput:
+      type: object
+      required: [name, model]
+      properties:
+        name: { type: string }
+        model: { type: string }
+        effort: { type: string, enum: ["", low, medium, high, xhigh, max] }
+        fallbackModel: { type: string }
+        maxBudgetUsd: { type: number, format: double, nullable: true }
+        tools: { type: array, nullable: true, items: { type: string } }
+        instructions: { type: string }
+        enabled: { type: boolean }
+    Worker:
+      allOf:
+        - $ref: "#/components/schemas/WorkerInput"
+        - type: object
+          required: [id, createdAt, updatedAt]
+          properties:
+            id: { type: string }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    Prompt:
+      type: object
+      required: [key, title, default, body, overridden]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        default: { type: string }
+        body: { type: string }
+        overridden: { type: boolean }
+        updatedAt: { type: string, format: date-time, nullable: true }
+    Usage:
+      type: object
+      properties:
+        inputTokens: { type: integer, format: int64 }
+        outputTokens: { type: integer, format: int64 }
+        cacheReadTokens: { type: integer, format: int64 }
+        cacheWriteTokens: { type: integer, format: int64 }
+        costUsd: { type: number, format: double }
+    RunProgress:
+      type: object
+      description: Live state of a run in flight. Quiet means no output for two minutes; it is not a failure.
+      properties:
+        runId: { type: string }
+        attached: { type: boolean }
+        startedAt: { type: string, format: date-time }
+        lastOutputAt: { type: string, format: date-time, nullable: true }
+        quiet: { type: boolean }
+        work:
+          type: object
+          properties:
+            toolCalls: { type: integer }
+            messages: { type: integer }
+            turns: { type: integer }
+        usage: { $ref: "#/components/schemas/Usage" }
+        sessionId: { type: string }
+        activity:
+          type: array
+          items:
+            type: object
+            properties:
+              at: { type: string, format: date-time }
+              kind: { type: string }
+              tool: { type: string }
+    Run:
+      type: object
+      required: [id, kind, status, createdAt]
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        subject: { type: string }
+        role: { type: string }
+        workerId: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [queued, waiting_plan_limit, running, succeeded, failed, interrupted, cancelled]
+        claudeSessionId: { type: string }
+        model: { type: string }
+        usage: { $ref: "#/components/schemas/Usage" }
+        costUsd: { type: number, format: double }
+        turns: { type: integer }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: string, format: date-time, nullable: true }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        progress:
+          allOf: [{ $ref: "#/components/schemas/RunProgress" }]
+          nullable: true

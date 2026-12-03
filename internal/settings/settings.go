@@ -1,0 +1,259 @@
+// Package settings holds the operator's settings (one JSON row in Postgres) and the worker library.
+//
+// Environment variables only provide defaults until the operator first saves settings; after
+// that the stored row wins. Saves take effect immediately: subscribers such as the harness
+// limiter are called with the new value, so nothing needs a restart.
+package settings
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Settings struct {
+	Harness         HarnessSettings   `json:"harness"`
+	Review          ReviewSettings    `json:"review"`
+	Feedback        FeedbackSettings  `json:"feedback"`
+	TaskAssignments map[string]string `json:"taskAssignments"`
+	Delivery        DeliverySettings  `json:"delivery"`
+}
+
+type HarnessSettings struct {
+	// MaxConcurrent caps how many harness processes run at once, across every service.
+	MaxConcurrent int `json:"maxConcurrent"`
+	// PlanLimitStopPercent holds new runs while any plan window is at or above this
+	// utilization. Zero turns the check off.
+	PlanLimitStopPercent int `json:"planLimitStopPercent"`
+	// AllowOverage lets new runs start while the account is drawing on paid overage.
+	AllowOverage bool `json:"allowOverage"`
+	// SettingSources is passed to --setting-sources. "project" skips the operator's personal
+	// skills, plugins, and user settings, which saves tokens on every run.
+	SettingSources string `json:"settingSources"`
+	// StrictMCP passes --strict-mcp-config so only Daftpunk's own MCP config is loaded.
+	StrictMCP bool `json:"strictMcp"`
+	// ExcludeDynamicSections keeps the system prompt identical across runs for cache reuse.
+	ExcludeDynamicSections bool `json:"excludeDynamicSections"`
+	// Bare passes --bare. Off by default because it skips keychain reads.
+	Bare bool `json:"bare"`
+}
+
+type ReviewSettings struct {
+	// WorkerID, when set, is the explicit worker for code reviews. It never falls back.
+	WorkerID string `json:"workerId"`
+	// Publish is the global switch; while false nothing is posted to GitHub.
+	Publish     bool `json:"publish"`
+	Concurrency int  `json:"concurrency"`
+}
+
+type FeedbackSettings struct {
+	WorkerID string `json:"workerId"`
+}
+
+type DeliverySettings struct {
+	// Mode is "trunk" (short-lived ticket branches merged straight to the base branch) or
+	// "stream_branch" (work streams own an integration branch).
+	Mode              string `json:"mode"`
+	BaseBranch        string `json:"baseBranch"`
+	MaxBranchAgeHours int    `json:"maxBranchAgeHours"`
+}
+
+// Defaults are the fresh-install values, built from configuration and the seeded worker library.
+type Defaults struct {
+	MaxHarness        int
+	ReviewConcurrency int
+	TaskAssignments   map[string]string
+}
+
+func (d Defaults) settings() Settings {
+	ta := map[string]string{}
+	for k, v := range d.TaskAssignments {
+		ta[k] = v
+	}
+	return Settings{
+		Harness: HarnessSettings{
+			MaxConcurrent:          d.MaxHarness,
+			PlanLimitStopPercent:   80,
+			SettingSources:         "project",
+			StrictMCP:              true,
+			ExcludeDynamicSections: true,
+		},
+		Review:          ReviewSettings{Concurrency: d.ReviewConcurrency},
+		TaskAssignments: ta,
+		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
+	}
+}
+
+func (s Settings) Validate() error {
+	var problems []string
+	if s.Harness.MaxConcurrent < 1 {
+		problems = append(problems, "harness.maxConcurrent must be at least 1")
+	}
+	if s.Harness.PlanLimitStopPercent < 0 || s.Harness.PlanLimitStopPercent > 100 {
+		problems = append(problems, "harness.planLimitStopPercent must be between 0 and 100")
+	}
+	if s.Review.Concurrency < 1 {
+		problems = append(problems, "review.concurrency must be at least 1")
+	}
+	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
+		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)
+	}
+	if len(problems) > 0 {
+		return &ValidationError{Problems: problems}
+	}
+	return nil
+}
+
+type ValidationError struct{ Problems []string }
+
+func (e *ValidationError) Error() string { return fmt.Sprintf("invalid settings: %v", e.Problems) }
+
+// Store caches the current settings and notifies subscribers on every save.
+type Store struct {
+	pool     *pgxpool.Pool
+	defaults Defaults
+
+	mu      sync.RWMutex
+	current Settings
+	raw     map[string]any // stored document, so keys unknown to this build survive a save
+	stored  bool
+	subs    []func(Settings)
+}
+
+func NewStore(pool *pgxpool.Pool, d Defaults) *Store {
+	return &Store{pool: pool, defaults: d}
+}
+
+// Load reads the stored row. With no row, the defaults apply and nothing is written.
+func (s *Store) Load(ctx context.Context) error {
+	var data []byte
+	err := s.pool.QueryRow(ctx, "SELECT data FROM operator_settings WHERE id = 1").Scan(&data)
+	cur := s.defaults.settings()
+	raw := map[string]any{}
+	stored := false
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("load settings: %w", err)
+	default:
+		stored = true
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return fmt.Errorf("decode stored settings: %w", err)
+		}
+		// Decode over the defaults so keys added in later builds still get a value.
+		if err := json.Unmarshal(data, &cur); err != nil {
+			return fmt.Errorf("decode stored settings: %w", err)
+		}
+	}
+	s.mu.Lock()
+	s.current, s.raw, s.stored = cur, raw, stored
+	subs := append([]func(Settings){}, s.subs...)
+	s.mu.Unlock()
+	for _, fn := range subs {
+		fn(cur)
+	}
+	return nil
+}
+
+func (s *Store) Get() Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return clone(s.current)
+}
+
+// Stored reports whether the operator has saved settings yet.
+func (s *Store) Stored() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.stored
+}
+
+// Subscribe registers fn to run after every load or save. It is called once immediately.
+func (s *Store) Subscribe(fn func(Settings)) {
+	s.mu.Lock()
+	s.subs = append(s.subs, fn)
+	cur := clone(s.current)
+	s.mu.Unlock()
+	fn(cur)
+}
+
+// Patch merges a partial JSON document onto the current settings, validates, stores, and
+// notifies. Nested objects merge key by key; keys this build does not know are kept.
+func (s *Store) Patch(ctx context.Context, patch []byte) (Settings, error) {
+	var p map[string]any
+	if err := json.Unmarshal(patch, &p); err != nil {
+		return Settings{}, &ValidationError{Problems: []string{"body must be a JSON object"}}
+	}
+
+	next, err := s.patchLocked(ctx, p)
+	if err != nil {
+		return Settings{}, err
+	}
+	s.mu.RLock()
+	subs := append([]func(Settings){}, s.subs...)
+	s.mu.RUnlock()
+	for _, fn := range subs {
+		fn(clone(next))
+	}
+	return clone(next), nil
+}
+
+func (s *Store) patchLocked(ctx context.Context, p map[string]any) (Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Start from the effective settings (defaults plus stored), then the stored extras.
+	base := map[string]any{}
+	effective, _ := json.Marshal(s.current)
+	_ = json.Unmarshal(effective, &base)
+	merged := deepMerge(deepMerge(base, s.raw), p)
+
+	doc, err := json.Marshal(merged)
+	if err != nil {
+		return Settings{}, err
+	}
+	next := s.defaults.settings()
+	if err := json.Unmarshal(doc, &next); err != nil {
+		return Settings{}, &ValidationError{Problems: []string{err.Error()}}
+	}
+	if err := next.Validate(); err != nil {
+		return Settings{}, err
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO operator_settings (id, data, updated_at) VALUES (1, $1, now())
+		ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`, doc); err != nil {
+		return Settings{}, fmt.Errorf("save settings: %w", err)
+	}
+	s.current, s.raw, s.stored = next, merged, true
+	return next, nil
+}
+
+func clone(s Settings) Settings {
+	ta := make(map[string]string, len(s.TaskAssignments))
+	for k, v := range s.TaskAssignments {
+		ta[k] = v
+	}
+	s.TaskAssignments = ta
+	return s
+}
+
+func deepMerge(dst, src map[string]any) map[string]any {
+	out := make(map[string]any, len(dst)+len(src))
+	for k, v := range dst {
+		out[k] = v
+	}
+	for k, v := range src {
+		if sm, ok := v.(map[string]any); ok {
+			if dm, ok := out[k].(map[string]any); ok {
+				out[k] = deepMerge(dm, sm)
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
+}

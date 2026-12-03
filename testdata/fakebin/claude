@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Fake Claude Code for tests. It never contacts a model.
+#   FAKE_CLAUDE_LOG     file to append the arguments and the API key variables seen (optional)
+#   FAKE_CLAUDE_STREAM  JSONL file to replay on standard output (default: built-in stream below)
+#   FAKE_CLAUDE_DELAY   seconds to sleep between lines (default 0)
+#   FAKE_CLAUDE_EXIT    exit code (default 0)
+#   FAKE_CLAUDE_UTIL    utilization fraction reported in the built-in rate_limit_event (default 0.2)
+#   FAKE_CLAUDE_OVERAGE true to report isUsingOverage in the built-in stream
+set -euo pipefail
+
+case "${1:-}" in
+  --version) echo "2.1.334 (Claude Code)"; exit 0 ;;
+  auth) echo '{"loggedIn": true, "authMethod": "claude.ai", "loginExpiresAt": "2099-01-01T00:00:00Z"}'; exit 0 ;;
+esac
+
+prompt="$(cat)"
+
+if [[ -n "${FAKE_CLAUDE_LOG:-}" ]]; then
+  {
+    printf 'ARGS'
+    for a in "$@"; do printf ' [%s]' "$a"; done
+    printf '\n'
+    printf 'ANTHROPIC_API_KEY=%s\n' "${ANTHROPIC_API_KEY-<unset>}"
+    printf 'ANTHROPIC_AUTH_TOKEN=%s\n' "${ANTHROPIC_AUTH_TOKEN-<unset>}"
+    printf 'PROMPT=%s\n' "$prompt"
+  } >> "$FAKE_CLAUDE_LOG"
+fi
+
+delay="${FAKE_CLAUDE_DELAY:-0}"
+util="${FAKE_CLAUDE_UTIL:-0.2}"
+overage="${FAKE_CLAUDE_OVERAGE:-false}"
+resets=$(( $(date +%s) + 3600 ))
+sid="fake-session-0001"
+
+emit() { printf '%s\n' "$1"; if [[ "$delay" != "0" ]]; then sleep "$delay"; fi; }
+
+if [[ -n "${FAKE_CLAUDE_STREAM:-}" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do emit "$line"; done < "$FAKE_CLAUDE_STREAM"
+else
+  emit '{"type":"system","subtype":"init","cwd":"/tmp","session_id":"'"$sid"'","tools":["Read"]}'
+  emit '{"type":"stream_event","event":{"type":"message_start"},"session_id":"'"$sid"'"}'
+  emit '{"type":"assistant","message":{"id":"msg_1","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/secret/path"}}],"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":100,"cache_creation_input_tokens":50}},"session_id":"'"$sid"'"}'
+  emit '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"file body"}]},"session_id":"'"$sid"'"}'
+  emit '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":'"$resets"',"rateLimitType":"five_hour","overageStatus":"allowed","isUsingOverage":'"$overage"',"unifiedWindows":{"five_hour":{"utilization":'"$util"',"resetsAt":'"$resets"',"status":"allowed"},"seven_day":{"utilization":0.1,"resetsAt":'"$((resets + 86400))"',"status":"allowed"}}},"session_id":"'"$sid"'"}'
+  emit '{"type":"assistant","message":{"id":"msg_2","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t2","name":"StructuredOutput","input":{"ok":true}}],"usage":{"input_tokens":3,"output_tokens":7}},"session_id":"'"$sid"'"}'
+  emit '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"result":"{\"ok\":true}","structured_output":{"ok":true,"summary":"fake"},"usage":{"input_tokens":13,"output_tokens":12,"cache_read_input_tokens":100,"cache_creation_input_tokens":50},"total_cost_usd":0.0123,"session_id":"'"$sid"'"}'
+fi
+
+exit "${FAKE_CLAUDE_EXIT:-0}"

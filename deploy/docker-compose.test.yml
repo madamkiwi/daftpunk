@@ -1,0 +1,27 @@
+# Disposable databases for scripts/test.sh. No volumes; data lives in tmpfs and is discarded.
+name: daftpunk-test
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: daftpunk
+      POSTGRES_PASSWORD: daftpunk
+      POSTGRES_DB: daftpunk
+    ports:
+      - "127.0.0.1:5449:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U daftpunk"]
+      interval: 1s
+      retries: 60
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6399:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      retries: 60
