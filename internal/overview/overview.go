@@ -40,6 +40,10 @@ type Capacity struct {
 	ReviewsRunning    int  `json:"reviewsRunning"`
 	ReviewConcurrency int  `json:"reviewConcurrency"`
 	ReviewsPaused     bool `json:"reviewsPaused"`
+	// Dispatched workers running, the dispatch limit, and whether dispatch is paused.
+	DispatchRunning     int  `json:"dispatchRunning"`
+	DispatchConcurrency int  `json:"dispatchConcurrency"`
+	DispatchPaused      bool `json:"dispatchPaused"`
 }
 
 type InFlight struct {
@@ -121,6 +125,11 @@ func Build(ctx context.Context, d Deps) (Overview, error) {
 	o.Capacity.HarnessInUse, o.Capacity.HarnessMax = d.Limiter.Stats()
 	o.Capacity.ReviewConcurrency = cur.Review.Concurrency
 	o.Capacity.ReviewsPaused = cur.Review.Paused
+	o.Capacity.DispatchConcurrency = cur.Dispatch.Concurrency
+	o.Capacity.DispatchPaused = cur.Dispatch.Paused
+	if err := d.Pool.QueryRow(ctx, `SELECT count(*) FROM phase_attempts WHERE status = 'running'`).Scan(&o.Capacity.DispatchRunning); err != nil {
+		return o, err
+	}
 	o.Usage = d.Gate.State()
 	if o.Usage.Windows == nil {
 		o.Usage.Windows = []harness.Window{} // no usage reading yet; an empty list, never null
@@ -206,7 +215,9 @@ func tickets(ctx context.Context, d Deps, o *Overview) error {
 			CASE WHEN t.issue_number IS NULL THEN '' ELSE t.repo_owner || '/' || t.repo_name || '#' || t.issue_number END,
 			t.current_phase, t.phase_status, t.blocked_reason, t.state,
 			coalesce(a.approved_at IS NULL, false) AND coalesce((v.phases @> jsonb_build_array(jsonb_build_object('key', t.current_phase,
-				'conditions', jsonb_build_array(jsonb_build_object('type', 'human_approval'))))), false)
+				'conditions', jsonb_build_array(jsonb_build_object('type', 'human_approval'))))), false),
+			coalesce((SELECT e.question FROM escalations e WHERE e.ticket_id = t.id AND e.answered_at IS NULL
+				ORDER BY e.asked_at DESC LIMIT 1), '')
 		FROM tickets t JOIN projects p ON p.id = t.project_id
 		LEFT JOIN phase_attempts a ON a.id = t.phase_attempt_id
 		LEFT JOIN workflow_versions v ON v.id = t.workflow_version_id
@@ -220,8 +231,9 @@ func tickets(ctx context.Context, d Deps, o *Overview) error {
 		var it Item
 		var attempt, phase, status, reason, state string
 		var asksApproval bool
+		var question string
 		if err := rows.Scan(&it.TicketID, &attempt, &it.Title, &it.URL, &it.Ref, &phase, &status, &reason, &state,
-			&asksApproval); err != nil {
+			&asksApproval, &question); err != nil {
 			return err
 		}
 		ticket := it
@@ -243,7 +255,10 @@ func tickets(ctx context.Context, d Deps, o *Overview) error {
 			o.NeedsAttention.Tickets = append(o.NeedsAttention.Tickets, ticket)
 			o.NeedsAttention.Phases = append(o.NeedsAttention.Phases, phaseItem)
 		case "blocked":
-			if asksApproval {
+			if question != "" {
+				ticket.Detail = phase + " asks: " + question
+				o.NeedsAttention.Tickets = append(o.NeedsAttention.Tickets, ticket)
+			} else if asksApproval {
 				phaseItem.Detail = phase + " needs your approval"
 				o.NeedsAttention.Gates = append(o.NeedsAttention.Gates, phaseItem)
 			}

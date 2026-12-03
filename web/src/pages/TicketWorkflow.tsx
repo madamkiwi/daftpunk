@@ -49,7 +49,7 @@ function PhaseRow({ p, i, t, step }: { p: PhaseView; i: number; t: TicketDetail;
       </div>
       <div className="flex items-center gap-1.5">
         {p.attempts > 1 && <span className="text-[11px] text-white/35">attempt {p.attempts}</span>}
-        <Badge value={p.status} title={p.status === "ready" ? "Ready for a worker. The dispatcher arrives in the next part of this stage." : undefined} />
+        <Badge value={p.status} title={p.status === "ready" ? "Ready for a worker. The dispatcher picks it up when dispatch is on for this project." : undefined} />
         {canApprove && (
           <button className="btn btn-accent" disabled={step.isPending}
             onClick={() => step.mutate(() => unwrap(api.POST("/tickets/{ticketId}/attempts/{attemptId}/approve", path)))}>
@@ -117,6 +117,18 @@ export function WorkflowPanel({ t }: { t: TicketDetail }) {
         </div>
       </div>
 
+      {t.branch && (
+        <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-white/50">
+          <span>Branch</span>
+          <span className="font-mono text-white/75">{t.branch}</span>
+          {t.worktreePath && (
+            <Hint text="The ticket's worktree. Workers run here, never in your own checkout.">
+              <span className="truncate font-mono text-white/35">{t.worktreePath}</span>
+            </Hint>
+          )}
+          <Badge value="dry run" meaning="neutral" title="Workers commit on this branch; pushing and gh are blocked." />
+        </div>
+      )}
       {t.kind === "draft" && <p className="text-[12px] text-white/45">A draft item has no issue yet, so it cannot have a workflow.</p>}
       {canAttach && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -220,6 +232,13 @@ const eventText: Record<string, string> = {
   phase_retried: "phase retried",
   phase_approved: "approved",
   workflow_finished: "workflow finished",
+  worker_claimed: "a worker claimed the phase",
+  worker_started: "the worker started",
+  worker_step: "worker note",
+  phase_requeued: "the worker stopped without submitting; queued again",
+  escalated: "a worker asked a question",
+  answered: "you answered",
+  read_only_violation: "a read-only worker changed files",
 };
 
 export function History({ id, updatedAt }: { id: string; updatedAt: string }) {
@@ -244,10 +263,73 @@ export function History({ id, updatedAt }: { id: string; updatedAt: string }) {
             )}
             {typeof e.detail.phase === "string" && <span className="font-mono text-[11px] text-white/45">{e.detail.phase}</span>}
             {typeof e.detail.reason === "string" && <span className="text-white/40">{e.detail.reason}</span>}
+            {typeof e.detail.message === "string" && <span className="text-white/55">{e.detail.message}</span>}
             <span className="text-[11px] text-white/30">by {e.source}</span>
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+// Questions lists what workers asked. An open question has its own answer box with local state,
+// so a live refresh never clears an answer being typed. Answering starts the phase again with
+// the answer in the worker's brief.
+export function Questions({ t }: { t: TicketDetail }) {
+  const qc = useQueryClient();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const list = useQuery({
+    queryKey: ["tickets", "escalations", t.id, t.updatedAt],
+    queryFn: () => unwrap(api.GET("/tickets/{ticketId}/escalations", { params: { path: { ticketId: t.id } } })),
+  });
+  const answer = useMutation({
+    mutationFn: (v: { id: string; answer: string }) =>
+      unwrap(api.POST("/tickets/{ticketId}/escalations/{escalationId}/answer", {
+        params: { path: { ticketId: t.id, escalationId: v.id } }, body: { answer: v.answer } })),
+    onSuccess: (_, v) => {
+      setDrafts((d) => {
+        const n = { ...d };
+        delete n[v.id];
+        return n;
+      });
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+  if (!list.data || list.data.length === 0) return null;
+  return (
+    <div className="panel space-y-2 p-3">
+      <div className="label">Questions from workers</div>
+      <ul className="space-y-3">
+        {list.data.map((e) => (
+          <li key={e.id} className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/40">
+              <span className="font-mono">{e.phase}</span>
+              <Ago at={e.askedAt} />
+              {e.answeredAt ? <Badge value="answered" meaning="done" /> : <Badge value="waiting for you" meaning="attention" />}
+            </div>
+            <p className="whitespace-pre-wrap text-[12.5px] text-white/85">{e.question}</p>
+            {e.answeredAt ? (
+              <p className="whitespace-pre-wrap border-l-2 border-accent/40 pl-2 text-[12.5px] text-white/65">{e.answer}</p>
+            ) : (
+              <div className="space-y-1">
+                <textarea
+                  rows={2}
+                  value={drafts[e.id] ?? ""}
+                  onChange={(ev) => setDrafts({ ...drafts, [e.id]: ev.target.value })}
+                  placeholder="Your answer goes into the next attempt's brief."
+                  className="w-full resize-y rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-white/85 outline-none placeholder:text-white/25 focus:border-accent/50"
+                />
+                <button className="btn btn-accent" disabled={!(drafts[e.id] ?? "").trim() || answer.isPending}
+                  onClick={() => answer.mutate({ id: e.id, answer: (drafts[e.id] ?? "").trim() })}>
+                  Answer and continue
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {answer.error && <p className="text-[12px] text-red-300">{String(answer.error.message)}</p>}
     </div>
   );
 }

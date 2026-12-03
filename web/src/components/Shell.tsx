@@ -21,8 +21,13 @@ function Header() {
   const u = data?.usage;
   return (
     <header className="flex h-10 items-center gap-4 border-b border-white/10 bg-ink/60 px-4 backdrop-blur-md">
-      <div className="flex items-center gap-2 text-[12px] text-white/60">
+      <div className="flex items-center gap-2 text-[12px] text-white/60" title="Dispatched workers running, out of the dispatch limit">
         <span className="label">Dispatch</span>
+        <span className="font-mono">{c ? `${c.dispatchRunning}/${c.dispatchConcurrency}` : "–"}</span>
+        {c?.dispatchPaused && <span className="text-amber-200">paused</span>}
+      </div>
+      <div className="flex items-center gap-2 text-[12px] text-white/60" title="Claude Code processes running across the whole server, out of the overall limit">
+        <span className="label">Claude</span>
         <span className="font-mono">{c ? `${c.harnessInUse}/${c.harnessMax}` : "–"}</span>
       </div>
       <div className="flex items-center gap-2 text-[12px] text-white/60">

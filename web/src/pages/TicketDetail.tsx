@@ -4,7 +4,7 @@ import { api, unwrap, type Dependency } from "../api/client";
 import { Badge } from "../components/Badge";
 import { Ago } from "../components/Refs";
 import { IssueRef, TicketTitle } from "./Tickets";
-import { Contract, History, WorkflowPanel } from "./TicketWorkflow";
+import { Contract, History, Questions, WorkflowPanel } from "./TicketWorkflow";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -92,6 +92,7 @@ export function TicketDetailPage() {
       </div>
 
       <WorkflowPanel t={t} />
+      <Questions t={t} />
 
       <div className="grid gap-3 md:grid-cols-2">
         <DepList title="Blocked by" deps={t.blockedBy} empty="Not blocked by any issue on GitHub." />

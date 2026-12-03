@@ -32,6 +32,16 @@ type Manager struct {
 	DataDir  string // managed clones go under <DataDir>/clones
 	// ServerDir is the server's own checkout. Worktrees are never created inside it.
 	ServerDir string
+	// Remote returns the address to fetch owner/repo from. Nil means GitHub over HTTPS; tests
+	// point it at a local bare repository.
+	Remote func(owner, repo string) string
+}
+
+func (m *Manager) remote(owner, repo string) string {
+	if m.Remote != nil {
+		return m.Remote(owner, repo)
+	}
+	return httpsURL(owner, repo)
 }
 
 type Owned struct {
@@ -39,6 +49,7 @@ type Owned struct {
 	Purpose   string    `json:"purpose"`
 	Source    string    `json:"source"`
 	Commit    string    `json:"commit"`
+	Branch    string    `json:"branch,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -115,7 +126,7 @@ func (m *Manager) Source(ctx context.Context, owner, repo string) (string, error
 	}
 	// Clone over HTTPS with gh's own sign-in as the credential source, so a managed clone never
 	// depends on the operator's SSH keys or on gh's git protocol setting.
-	if _, err := m.gitNetwork(ctx, "", "clone", "--filter=blob:none", "--no-checkout", httpsURL(owner, repo), clone); err != nil {
+	if _, err := m.gitNetwork(ctx, "", "clone", "--filter=blob:none", "--no-checkout", m.remote(owner, repo), clone); err != nil {
 		return "", fmt.Errorf("clone %s/%s: %w", owner, repo, err)
 	}
 	return clone, nil
@@ -138,11 +149,11 @@ func (m *Manager) AddDetached(ctx context.Context, owner, repo string, prNumber 
 	// Fetch the pull request ref; if the commit is still missing (head moved), fetch it directly.
 	// Fetches name the HTTPS address rather than origin, for the same reason as the clone: the
 	// operator's checkout may have an SSH origin that this process cannot use.
-	if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", httpsURL(owner, repo), fmt.Sprintf("refs/pull/%d/head", prNumber)); err != nil {
+	if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", m.remote(owner, repo), fmt.Sprintf("refs/pull/%d/head", prNumber)); err != nil {
 		return nil, err
 	}
 	if _, err := m.git(ctx, src, "cat-file", "-e", commit+"^{commit}"); err != nil {
-		if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", httpsURL(owner, repo), commit); err != nil {
+		if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", m.remote(owner, repo), commit); err != nil {
 			return nil, err
 		}
 	}

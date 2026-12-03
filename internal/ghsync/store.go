@@ -160,6 +160,8 @@ type ProjectPatch struct {
 	// PrimaryRepo, as "owner/name", chooses the primary repository. An empty string goes back to
 	// the automatic choice.
 	PrimaryRepo *string
+	// DispatchEnabled lets the dispatcher run workers on this project's tickets.
+	DispatchEnabled *bool
 }
 
 // UpdateProject applies a patch. A changed mapping re-derives the state of every ticket whose
@@ -223,6 +225,13 @@ func (s *Service) UpdateProject(ctx context.Context, id string, patch ProjectPat
 				map[string]any{"reason": "state mapping corrected"}); err != nil {
 				return Project{}, err
 			}
+		}
+	}
+
+	if patch.DispatchEnabled != nil {
+		if _, err := tx.Exec(ctx, `UPDATE projects SET dispatch_enabled = $2, updated_at = now() WHERE id::text = $1`, id,
+			*patch.DispatchEnabled); err != nil {
+			return Project{}, err
 		}
 	}
 
@@ -309,6 +318,12 @@ type Ticket struct {
 	PhaseAttemptID *string    `json:"phaseAttemptId"`
 	BlockedReason  string     `json:"blockedReason"`
 	StartedAt      *time.Time `json:"startedAt"`
+
+	// The ticket's branch and its worktree, once the dispatcher has made one.
+	Branch       string `json:"branch"`
+	WorktreePath string `json:"worktreePath"`
+	// OpenQuestions counts escalations waiting for the operator's answer.
+	OpenQuestions int `json:"openQuestions"`
 }
 
 // TicketDetail adds the body, phase outputs, and both directions of the dependency graph.
@@ -316,8 +331,8 @@ type TicketDetail struct {
 	Ticket
 	Body      string         `json:"body"`
 	Outputs   map[string]any `json:"outputs"`
-	BlockedBy []Dependency `json:"blockedBy"`
-	Blocks    []Dependency `json:"blocks"`
+	BlockedBy []Dependency   `json:"blockedBy"`
+	Blocks    []Dependency   `json:"blocks"`
 }
 
 const ticketCols = `t.id::text, t.project_id::text, p.title, t.kind, t.repo_owner, t.repo_name, t.issue_number, t.url, t.title,
@@ -327,7 +342,9 @@ const ticketCols = `t.id::text, t.project_id::text, p.title, t.kind, t.repo_owne
 	t.github_updated_at, t.updated_at, t.objective, t.success_criteria, t.acceptance_test, t.context,
 	t.work_stream_id::text, coalesce((SELECT w.name FROM workflow_versions v JOIN workflows w ON w.id = v.workflow_id
 		WHERE v.id = t.workflow_version_id), ''), t.workflow_status, t.current_phase, t.phase_status,
-	t.phase_attempt_id::text, t.blocked_reason, t.started_at`
+	t.phase_attempt_id::text, t.blocked_reason, t.started_at, t.branch,
+	coalesce((SELECT w.path FROM ticket_worktrees w WHERE w.ticket_id = t.id AND w.removed_at IS NULL), ''),
+	(SELECT count(*) FROM escalations e WHERE e.ticket_id = t.id AND e.answered_at IS NULL)`
 
 func scanTicket(row pgx.Row, extra ...any) (Ticket, error) {
 	var t Ticket
@@ -336,7 +353,8 @@ func scanTicket(row pgx.Row, extra ...any) (Ticket, error) {
 		&t.Title, &t.IssueState, &t.StateReason, &t.StatusOption, &t.State, &t.Priority, &t.Type, &t.Assignees,
 		&t.Labels, &fields, &t.ParentRef, &t.Archived, &t.Removed, &t.BlockedByOpen, &t.GithubUpdatedAt, &t.UpdatedAt,
 		&t.Objective, &t.SuccessCriteria, &t.AcceptanceTest, &t.Context, &t.WorkStreamID, &t.WorkflowName,
-		&t.WorkflowStatus, &t.CurrentPhase, &t.PhaseStatus, &t.PhaseAttemptID, &t.BlockedReason, &t.StartedAt}
+		&t.WorkflowStatus, &t.CurrentPhase, &t.PhaseStatus, &t.PhaseAttemptID, &t.BlockedReason, &t.StartedAt,
+		&t.Branch, &t.WorktreePath, &t.OpenQuestions}
 	err := row.Scan(append(dest, extra...)...)
 	t.Fields = map[string]string{}
 	_ = json.Unmarshal(fields, &t.Fields)

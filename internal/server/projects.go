@@ -65,7 +65,7 @@ func (h *handlers) UpdateProject(w http.ResponseWriter, r *http.Request, id stri
 	if !decode(w, r, &body) {
 		return
 	}
-	patch := ghsync.ProjectPatch{PrimaryRepo: body.PrimaryRepo}
+	patch := ghsync.ProjectPatch{PrimaryRepo: body.PrimaryRepo, DispatchEnabled: body.DispatchEnabled}
 	if body.StateMap != nil {
 		m := make(map[string]string, len(*body.StateMap))
 		for k, v := range *body.StateMap {

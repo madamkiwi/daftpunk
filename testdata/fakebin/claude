@@ -6,6 +6,13 @@
 #   FAKE_CLAUDE_EXIT    exit code (default 0)
 #   FAKE_CLAUDE_UTIL    utilization fraction reported in the built-in rate_limit_event (default 0.2)
 #   FAKE_CLAUDE_OVERAGE true to report isUsingOverage in the built-in stream
+#   FAKE_CLAUDE_ENV     file to append selected environment variables to (optional)
+#   FAKE_CLAUDE_TOUCH   file name to create in the working directory before the tool calls
+#   FAKE_CLAUDE_COMMIT  1 to commit everything in the working directory before the tool calls
+#   FAKE_CLAUDE_GIT     the git to commit with (default: git on PATH)
+#   FAKE_CLAUDE_MCP_CALLS  file of daftpunk tool calls to make, one per line: <tool><TAB><JSON arguments>.
+#                       The tool endpoint address and headers are read from the --mcp-config file;
+#                       each answer is appended to FAKE_CLAUDE_MCP_LOG.
 set -euo pipefail
 
 case "${1:-}" in
@@ -25,6 +32,48 @@ if [[ -n "${FAKE_CLAUDE_LOG:-}" ]]; then
     printf 'CLAUDE_CODE_ENTRYPOINT=%s\n' "${CLAUDE_CODE_ENTRYPOINT-<unset>}"
     printf 'PROMPT=%s\n' "$prompt"
   } >> "$FAKE_CLAUDE_LOG"
+fi
+
+if [[ -n "${FAKE_CLAUDE_ENV:-}" ]]; then
+  {
+    printf 'GH_TOKEN=%s\n' "${GH_TOKEN-<unset>}"
+    printf 'GIT_CONFIG_VALUE_0=%s\n' "${GIT_CONFIG_VALUE_0-<unset>}"
+    printf 'GIT_CONFIG_KEY_0=%s\n' "${GIT_CONFIG_KEY_0-<unset>}"
+    printf 'CWD=%s\n' "$PWD"
+  } >> "$FAKE_CLAUDE_ENV"
+fi
+
+if [[ -n "${FAKE_CLAUDE_TOUCH:-}" ]]; then echo "made by the fake worker" > "$FAKE_CLAUDE_TOUCH"; fi
+if [[ "${FAKE_CLAUDE_COMMIT:-0}" == "1" ]]; then
+  "${FAKE_CLAUDE_GIT:-git}" add -A >/dev/null
+  "${FAKE_CLAUDE_GIT:-git}" -c user.name=fake -c user.email=fake@example.com commit -q -m "fake worker change" >/dev/null
+fi
+
+if [[ -n "${FAKE_CLAUDE_MCP_CALLS:-}" ]]; then
+  mcp_config=""
+  prev=""
+  for a in "$@"; do
+    if [[ "$prev" == "--mcp-config" ]]; then mcp_config="$a"; fi
+    prev="$a"
+  done
+  python3 - "$mcp_config" "$FAKE_CLAUDE_MCP_CALLS" "${FAKE_CLAUDE_MCP_LOG:-/dev/null}" <<'PY'
+import json, sys, urllib.request
+cfg = json.load(open(sys.argv[1]))["mcpServers"]["daftpunk"]
+log = open(sys.argv[3], "a")
+for i, line in enumerate(open(sys.argv[2])):
+    line = line.rstrip("\n")
+    if not line:
+        continue
+    tool, _, args = line.partition("\t")
+    body = json.dumps({"jsonrpc": "2.0", "id": i + 1, "method": "tools/call",
+                       "params": {"name": tool, "arguments": json.loads(args or "{}")}}).encode()
+    req = urllib.request.Request(cfg["url"], data=body, headers=dict(cfg["headers"], **{"Content-Type": "application/json"}))
+    try:
+        answer = urllib.request.urlopen(req).read().decode()
+    except Exception as e:
+        answer = "HTTP error: " + str(e)
+    log.write(tool + "\t" + answer + "\n")
+PY
 fi
 
 delay="${FAKE_CLAUDE_DELAY:-0}"

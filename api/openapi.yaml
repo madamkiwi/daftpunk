@@ -760,6 +760,58 @@ paths:
               schema: { $ref: "#/components/schemas/WorkStream" }
         "400": { $ref: "#/components/responses/Invalid" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /dispatch:
+    get:
+      operationId: getDispatch
+      summary: The dispatcher's live workers and its last pass
+      responses:
+        "200":
+          description: Dispatcher status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DispatchStatus" }
+  /dispatch/run:
+    post:
+      operationId: runDispatch
+      summary: Reconcile now; starts workers on ready phases of projects with dispatch on
+      responses:
+        "200":
+          description: The pass
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DispatchPass" }
+  /tickets/{ticketId}/escalations:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listEscalations
+      summary: Questions workers asked about this ticket, open ones first
+      responses:
+        "200":
+          description: Escalations
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Escalation" } }
+  /tickets/{ticketId}/escalations/{escalationId}/answer:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+      - { name: escalationId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: answerEscalation
+      summary: Answer a worker's question; the phase starts again with the answer in its brief
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              properties:
+                answer: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/TicketDetailResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 components:
   responses:
     Invalid:
@@ -915,6 +967,16 @@ components:
             mode: { type: string, enum: [trunk, stream_branch] }
             baseBranch: { type: string }
             maxBranchAgeHours: { type: integer }
+        dispatch:
+          type: object
+          description: The dispatcher. Nothing runs for a project until its own dispatch switch is on.
+          properties:
+            paused: { type: boolean, description: Stop new workers starting; running ones finish. }
+            concurrency: { type: integer, minimum: 1 }
+            publish: { type: boolean, description: Must stay false; workers run in dry-run mode in this build. }
+            leaseSeconds: { type: integer, minimum: 30, maximum: 600 }
+            maxExits: { type: integer, minimum: 1, description: Exits without submitting before the ticket waits for you. }
+            runMinutes: { type: integer, minimum: 1, maximum: 55 }
         github:
           type: object
           description: GitHub Issues and Projects sync. Reads only in this stage.
@@ -999,12 +1061,13 @@ components:
           additionalProperties: { $ref: "#/components/schemas/TicketState" }
           description: Replaces the corrections. An option left out goes back to the name-based mapping.
         primaryRepo: { type: string, description: owner/name; an empty string goes back to the automatic choice. }
+        dispatchEnabled: { type: boolean, description: Let the dispatcher run workers on this project's tickets. }
     Ticket:
       type: object
       required: [id, projectId, projectTitle, kind, repoOwner, repoName, issueNumber, url, title, issueState, stateReason,
         statusOption, state, priority, type, assignees, labels, fields, parentRef, archived, removed, blockedByOpen,
         githubUpdatedAt, updatedAt, objective, successCriteria, acceptanceTest, context, workStreamId, workflowName,
-        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt]
+        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt, branch, worktreePath, openQuestions]
       properties:
         id: { type: string }
         projectId: { type: string }
@@ -1042,6 +1105,9 @@ components:
         phaseAttemptId: { type: string, nullable: true }
         blockedReason: { type: string }
         startedAt: { type: string, format: date-time, nullable: true }
+        branch: { type: string, description: The ticket branch, once the dispatcher has made one. }
+        worktreePath: { type: string }
+        openQuestions: { type: integer, description: Worker questions waiting for an answer. }
     Dependency:
       type: object
       required: [owner, repo, number, state, title, url, ticketId]
@@ -1178,6 +1244,43 @@ components:
         title: { type: string }
         plan: { type: string }
         branch: { type: string }
+    DispatchPass:
+      type: object
+      required: [at, started, ready, skipped, worktreesRemoved, error, capacity]
+      properties:
+        at: { type: string, format: date-time, nullable: true }
+        started: { type: integer }
+        ready: { type: integer, description: Ready agent phases on projects with dispatch on. }
+        skipped: { type: string, description: Why workers were not started, when they were not. }
+        worktreesRemoved: { type: integer }
+        error: { type: string }
+        capacity: { type: integer }
+    DispatchRunning:
+      type: object
+      required: [ticketId, attemptId, phase, taskType, startedAt]
+      properties:
+        ticketId: { type: string }
+        attemptId: { type: string }
+        phase: { type: string }
+        taskType: { type: string }
+        startedAt: { type: string, format: date-time }
+    DispatchStatus:
+      type: object
+      required: [last, running]
+      properties:
+        last: { $ref: "#/components/schemas/DispatchPass" }
+        running: { type: array, items: { $ref: "#/components/schemas/DispatchRunning" } }
+    Escalation:
+      type: object
+      required: [id, attemptId, phase, question, answer, askedAt, answeredAt]
+      properties:
+        id: { type: string }
+        attemptId: { type: string }
+        phase: { type: string }
+        question: { type: string }
+        answer: { type: string }
+        askedAt: { type: string, format: date-time }
+        answeredAt: { type: string, format: date-time, nullable: true }
     WorkerInput:
       type: object
       required: [name, model]
@@ -1357,13 +1460,16 @@ components:
       properties:
         capacity:
           type: object
-          required: [harnessInUse, harnessMax, reviewsRunning, reviewConcurrency, reviewsPaused]
+          required: [harnessInUse, harnessMax, reviewsRunning, reviewConcurrency, reviewsPaused, dispatchRunning, dispatchConcurrency, dispatchPaused]
           properties:
             harnessInUse: { type: integer }
             harnessMax: { type: integer }
             reviewsRunning: { type: integer }
             reviewConcurrency: { type: integer }
             reviewsPaused: { type: boolean }
+            dispatchRunning: { type: integer }
+            dispatchConcurrency: { type: integer }
+            dispatchPaused: { type: boolean }
         usage: { $ref: "#/components/schemas/PlanUsage" }
         inFlight:
           type: object

@@ -1,0 +1,592 @@
+package dispatch
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/madamkiwi/daftpunk/internal/activity"
+	"github.com/madamkiwi/daftpunk/internal/gitx"
+	"github.com/madamkiwi/daftpunk/internal/harness"
+	"github.com/madamkiwi/daftpunk/internal/prompts"
+	"github.com/madamkiwi/daftpunk/internal/roles"
+	"github.com/madamkiwi/daftpunk/internal/runs"
+	"github.com/madamkiwi/daftpunk/internal/settings"
+	"github.com/madamkiwi/daftpunk/internal/tickets"
+	"github.com/madamkiwi/daftpunk/internal/workflow"
+)
+
+type Dispatcher struct {
+	Pool     *pgxpool.Pool
+	Engine   *workflow.Engine
+	Runs     *runs.Service
+	Workers  *settings.Workers
+	Settings *settings.Store
+	Prompts  *prompts.Registry
+	Git      *gitx.Manager
+	Leases   *Leases
+	Hub      *activity.Hub
+	Key      func() []byte
+	// MCPURL is the tool endpoint workers call, and MCPKey the server's API key for it.
+	MCPURL, MCPKey string
+	DataDir        string
+	Log            *slog.Logger
+
+	mu      sync.Mutex
+	running map[string]Running // by phase attempt
+	last    Pass
+	stop    context.CancelFunc
+	wg      sync.WaitGroup
+	kick    chan struct{}
+}
+
+// Running is one live worker.
+type Running struct {
+	TicketID  string    `json:"ticketId"`
+	AttemptID string    `json:"attemptId"`
+	Phase     string    `json:"phase"`
+	TaskType  string    `json:"taskType"`
+	StartedAt time.Time `json:"startedAt"`
+}
+
+// Pass summarises the last reconcile.
+type Pass struct {
+	At       *time.Time `json:"at"`
+	Started  int        `json:"started"`
+	Ready    int        `json:"ready"`
+	Skipped  string     `json:"skipped"`
+	Removed  int        `json:"worktreesRemoved"`
+	Error    string     `json:"error"`
+	Capacity int        `json:"capacity"`
+}
+
+func (d *Dispatcher) log() *slog.Logger {
+	if d.Log == nil {
+		return slog.Default()
+	}
+	return d.Log
+}
+
+func (d *Dispatcher) init() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.running == nil {
+		d.running = map[string]Running{}
+		d.kick = make(chan struct{}, 1)
+	}
+}
+
+// Start reconciles on every ticket or settings event and once a minute.
+func (d *Dispatcher) Start(parent context.Context) {
+	d.init()
+	ctx, cancel := context.WithCancel(parent)
+	d.stop = cancel
+	var events <-chan []string
+	unsubscribe := func() {}
+	if d.Hub != nil {
+		events, unsubscribe = d.Hub.Subscribe()
+	}
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		defer unsubscribe()
+		tick := time.NewTicker(time.Minute)
+		defer tick.Stop()
+		for {
+			d.Reconcile(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			case <-d.kick:
+			case topics, ok := <-events:
+				if !ok {
+					events = nil
+					continue
+				}
+				if !hasTopic(topics, "tickets", "settings") {
+					continue
+				}
+			}
+		}
+	}()
+}
+
+func hasTopic(topics []string, want ...string) bool {
+	for _, t := range topics {
+		for _, w := range want {
+			if t == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Kick asks for a reconcile now.
+func (d *Dispatcher) Kick() {
+	d.init()
+	select {
+	case d.kick <- struct{}{}:
+	default:
+	}
+}
+
+// Stop cancels running workers and waits for them to wind down.
+func (d *Dispatcher) Stop() {
+	if d.stop != nil {
+		d.stop()
+	}
+	d.wg.Wait()
+}
+
+// Status reports live workers and the last pass.
+func (d *Dispatcher) Status() (Pass, []Running) {
+	d.init()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list := make([]Running, 0, len(d.running))
+	for _, r := range d.running {
+		list = append(list, r)
+	}
+	return d.last, list
+}
+
+type candidate struct {
+	ticket, attempt string
+	phase           workflow.Phase
+}
+
+// Reconcile removes finished tickets' worktrees and starts workers on ready agent phases, up to
+// the dispatch concurrency.
+func (d *Dispatcher) Reconcile(ctx context.Context) Pass {
+	d.init()
+	cur := d.Settings.Get().Dispatch
+	now := time.Now()
+	pass := Pass{At: &now, Capacity: cur.Concurrency}
+	defer func() {
+		d.mu.Lock()
+		d.last = pass
+		d.mu.Unlock()
+	}()
+
+	removed, err := d.cleanup(ctx)
+	pass.Removed = removed
+	if err != nil {
+		pass.Error = err.Error()
+	}
+
+	cands, err := d.candidates(ctx)
+	if err != nil {
+		pass.Error = err.Error()
+		return pass
+	}
+	pass.Ready = len(cands)
+	if cur.Paused {
+		pass.Skipped = "dispatch is paused"
+		return pass
+	}
+	for _, c := range cands {
+		d.mu.Lock()
+		busy := len(d.running)
+		_, already := d.running[c.attempt]
+		d.mu.Unlock()
+		if already {
+			continue
+		}
+		if busy >= cur.Concurrency {
+			pass.Skipped = "at dispatch capacity"
+			break
+		}
+		if d.launch(ctx, c) {
+			pass.Started++
+		}
+	}
+	return pass
+}
+
+func (d *Dispatcher) candidates(ctx context.Context) ([]candidate, error) {
+	rows, err := d.Pool.Query(ctx, `SELECT t.id::text, t.phase_attempt_id::text, t.current_phase, v.phases
+		FROM tickets t JOIN projects p ON p.id = t.project_id JOIN workflow_versions v ON v.id = t.workflow_version_id
+		WHERE t.workflow_status = 'in_progress' AND t.phase_status = 'ready' AND t.phase_attempt_id IS NOT NULL
+			AND t.kind = 'issue' AND t.removed_at IS NULL AND t.state <> 'closed'
+			AND p.followed AND p.dispatch_enabled AND NOT p.closed
+		ORDER BY t.priority, t.started_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []candidate
+	for rows.Next() {
+		var c candidate
+		var key string
+		var raw []byte
+		if err := rows.Scan(&c.ticket, &c.attempt, &key, &raw); err != nil {
+			return nil, err
+		}
+		var phases []workflow.Phase
+		if err := json.Unmarshal(raw, &phases); err != nil {
+			continue
+		}
+		for _, p := range phases {
+			if p.Key == key && p.Type == "agent" {
+				c.phase = p
+				out = append(out, c)
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+// launch takes the lease and claims the phase, then runs the worker in the background. It
+// returns false when the ticket could not be claimed.
+func (d *Dispatcher) launch(ctx context.Context, c candidate) bool {
+	ttl := time.Duration(d.Settings.Get().Dispatch.LeaseSeconds) * time.Second
+	ok, err := d.Leases.Acquire(ctx, c.ticket, c.attempt, ttl)
+	if err != nil || !ok {
+		return false
+	}
+	if err := d.Engine.Begin(ctx, c.ticket, c.attempt, tickets.SourceDispatcher); err != nil {
+		_ = d.Leases.Release(context.WithoutCancel(ctx), c.ticket, c.attempt)
+		if !errors.Is(err, tickets.ErrRefused) {
+			d.log().Warn("dispatch: claim failed", "ticket", c.ticket, "error", err)
+		}
+		return false
+	}
+	d.mu.Lock()
+	d.running[c.attempt] = Running{TicketID: c.ticket, AttemptID: c.attempt, Phase: c.phase.Key, TaskType: c.phase.TaskType,
+		StartedAt: time.Now()}
+	d.mu.Unlock()
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		defer func() {
+			d.mu.Lock()
+			delete(d.running, c.attempt)
+			d.mu.Unlock()
+			d.Kick()
+		}()
+		d.work(ctx, c, ttl)
+	}()
+	return true
+}
+
+// RoleFor maps a task type to its prompt role.
+func RoleFor(taskType string) string {
+	if taskType == "generic" {
+		return roles.DispatchGeneric
+	}
+	return "dispatch.task." + taskType
+}
+
+var (
+	readOnlyTools = []string{"Read", "Grep", "Glob", "Bash"}
+	writeTools    = []string{"Read", "Edit", "Write", "MultiEdit", "Grep", "Glob", "Bash", "TodoWrite"}
+)
+
+// toolsFor is the built-in tool list for a worker. A worker's own list is used when it has one,
+// but web tools are always removed: workers read untrusted text, and a web tool could send data
+// out (design rule R4).
+func toolsFor(w settings.Worker, readOnly bool) []string {
+	base := writeTools
+	if readOnly {
+		base = readOnlyTools
+	}
+	if w.Tools != nil {
+		base = w.Tools
+	}
+	out := []string{}
+	for _, t := range base {
+		if t != "WebFetch" && t != "WebSearch" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// DryRunEnv blocks pushing and gh for a worker: gh gets a token that GitHub refuses and an empty
+// config folder, and git rewrites every push address to a scheme that cannot connect.
+func DryRunEnv(dataDir string) []string {
+	ghDir := filepath.Join(dataDir, "dry-run-gh")
+	_ = os.MkdirAll(ghDir, 0o700)
+	blocked := "daftpunk-dry-run-blocked://"
+	return []string{
+		"GH_TOKEN=daftpunk-dry-run-no-github-access",
+		"GITHUB_TOKEN=daftpunk-dry-run-no-github-access",
+		"GH_CONFIG_DIR=" + ghDir,
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_CONFIG_COUNT=4",
+		"GIT_CONFIG_KEY_0=url." + blocked + ".pushInsteadOf", "GIT_CONFIG_VALUE_0=https://",
+		"GIT_CONFIG_KEY_1=url." + blocked + ".pushInsteadOf", "GIT_CONFIG_VALUE_1=git@",
+		"GIT_CONFIG_KEY_2=url." + blocked + ".pushInsteadOf", "GIT_CONFIG_VALUE_2=ssh://",
+		"GIT_CONFIG_KEY_3=credential.helper", "GIT_CONFIG_VALUE_3=",
+	}
+}
+
+func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
+	bg := context.WithoutCancel(ctx)
+	defer func() { _ = d.Leases.Release(bg, c.ticket, c.attempt) }()
+	cur := d.Settings.Get()
+	role := RoleFor(c.phase.TaskType)
+	readOnly := roles.ReadOnly(role)
+
+	requeue := func(why string) {
+		if err := d.Engine.Requeue(bg, c.ticket, c.attempt, why, cur.Dispatch.MaxExits); err != nil {
+			d.log().Warn("dispatch: requeue failed", "ticket", c.ticket, "error", err)
+		}
+	}
+
+	wt, err := d.ensureWorktree(ctx, c.ticket)
+	if err != nil {
+		requeue("could not prepare the worktree: " + err.Error())
+		return
+	}
+	worker, err := d.Workers.Resolve(ctx, cur, role, c.phase.WorkerID)
+	if err != nil {
+		// An explicit worker that is missing or disabled never falls back to another one.
+		_ = d.Engine.Fail(bg, c.ticket, c.attempt, "worker selection: "+err.Error(), tickets.SourceDispatcher)
+		return
+	}
+	b, err := loadBrief(ctx, d.Pool, c.ticket, c.phase)
+	if err != nil {
+		requeue("could not build the brief: " + err.Error())
+		return
+	}
+	b.Branch, b.Base, b.BaseCommit, b.Worktree = wt.Branch, wt.Base, wt.BaseCommit, wt.Path
+	sys, err := d.Prompts.Compose(ctx, roles.DispatchGeneric, worker.Instructions)
+	if err == nil && role != roles.DispatchGeneric {
+		var task string
+		if task, err = d.Prompts.Current(ctx, role); err == nil {
+			sys += "\n\n" + task
+		}
+	}
+	if err != nil {
+		requeue("could not build the prompt: " + err.Error())
+		return
+	}
+
+	var project string
+	_ = d.Pool.QueryRow(ctx, `SELECT project_id::text FROM tickets WHERE id::text = $1`, c.ticket).Scan(&project)
+	token := Sign(d.Key(), Claims{Ticket: c.ticket, Project: project, Role: role, TaskType: c.phase.TaskType,
+		Attempt: c.attempt, Expires: time.Now().Add(CredentialLife).Unix()})
+	cfgPath, err := d.writeMCPConfig(c.attempt, token)
+	if err != nil {
+		requeue("could not write the worker credential: " + err.Error())
+		return
+	}
+	defer func() { _ = os.Remove(cfgPath) }()
+
+	mode := "acceptEdits"
+	if readOnly {
+		mode = "default" // plan mode would refuse daftpunk's own tools (design rule R4)
+	}
+	req := runs.ApplyWorker(harness.Request{Cwd: wt.Path, Prompt: b.prompt(readOnly), AppendSystemPrompt: sys,
+		ReadOnly: readOnly, PermissionMode: mode, MCPConfig: cfgPath, Env: DryRunEnv(d.DataDir)}, worker, cur.Harness)
+	req.Tools = toolsFor(worker, readOnly)
+	req.AllowedTools = []string{"mcp__daftpunk__*", "Bash"}
+	req.StrictMCP = true
+
+	runCtx, cancel := context.WithTimeout(ctx, time.Duration(cur.Dispatch.RunMinutes)*time.Minute)
+	defer cancel()
+	leaseLost := make(chan struct{})
+	go func() {
+		t := time.NewTicker(ttl / 3)
+		defer t.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-t.C:
+				if err := d.Leases.Renew(bg, c.ticket, c.attempt, ttl); err != nil {
+					d.log().Warn("dispatch: lease renewal failed; stopping the worker", "ticket", c.ticket, "error", err)
+					close(leaseLost)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	subject := b.Ref
+	runID, _, runErr := d.Runs.Execute(runCtx, runs.Spec{Kind: "dispatch", Subject: subject, Role: role, Worker: worker, Request: req})
+	if runID != "" {
+		_ = d.Engine.AttachRun(bg, c.attempt, runID)
+	}
+
+	stillRunning, _ := d.Engine.CurrentRunning(bg, c.ticket, c.attempt)
+	if readOnly {
+		if clean, err := d.Git.Clean(bg, wt.Path); err == nil && !clean {
+			msg := "the read-only worker left uncommitted changes in " + wt.Path + "; the worktree is kept"
+			if stillRunning {
+				_ = d.Engine.Fail(bg, c.ticket, c.attempt, msg, tickets.SourceDispatcher)
+				return
+			}
+			_ = tickets.Record(bg, d.Pool, c.ticket, "read_only_violation", "", "", tickets.SourceDispatcher,
+				map[string]any{"attemptId": c.attempt, "message": msg})
+		}
+	}
+	if !stillRunning {
+		return // the worker submitted or escalated
+	}
+	why := "the worker exited without submitting"
+	select {
+	case <-leaseLost:
+		why = "the ticket lease was lost"
+	default:
+		switch {
+		case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+			why = fmt.Sprintf("the run hit its %d-minute limit", cur.Dispatch.RunMinutes)
+		case ctx.Err() != nil:
+			why = "the server stopped"
+		case runErr != nil:
+			why = "the run failed: " + clip(runErr.Error(), 300)
+		}
+	}
+	requeue(why)
+}
+
+// writeMCPConfig writes the worker's tool configuration, with its credential, outside any
+// checkout, readable only by the server's user. It is deleted after the run.
+func (d *Dispatcher) writeMCPConfig(attempt, token string) (string, error) {
+	dir := filepath.Join(d.DataDir, "credentials")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	cfg := map[string]any{"mcpServers": map[string]any{"daftpunk": map[string]any{
+		"type": "http", "url": d.MCPURL,
+		"headers": map[string]string{"X-Daftpunk-Api-Key": d.MCPKey, "Authorization": "Bearer " + token},
+	}}}
+	b, _ := json.Marshal(cfg)
+	path := filepath.Join(dir, "worker-"+attempt+".json")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// ensureWorktree returns the ticket's worktree, creating it on a new branch the first time.
+func (d *Dispatcher) ensureWorktree(ctx context.Context, ticketID string) (*gitx.BranchWorktree, error) {
+	var wt gitx.BranchWorktree
+	var id string
+	err := d.Pool.QueryRow(ctx, `SELECT id::text, path, source, branch, base, base_commit, created_branch FROM ticket_worktrees
+		WHERE ticket_id::text = $1 AND removed_at IS NULL`, ticketID).
+		Scan(&id, &wt.Path, &wt.Source, &wt.Branch, &wt.Base, &wt.BaseCommit, &wt.CreatedBranch)
+	switch {
+	case err == nil:
+		if _, statErr := os.Stat(wt.Path); statErr == nil {
+			_, _ = d.Pool.Exec(ctx, `UPDATE ticket_worktrees SET preserved = '' WHERE id::text = $1`, id)
+			return &wt, nil
+		}
+		_, _ = d.Pool.Exec(ctx, `UPDATE ticket_worktrees SET removed_at = now(), preserved = 'the folder was gone'
+			WHERE id::text = $1`, id)
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, err
+	}
+
+	var owner, repo, title string
+	var number int
+	if err := d.Pool.QueryRow(ctx, `SELECT repo_owner, repo_name, coalesce(issue_number, 0), title FROM tickets WHERE id::text = $1`,
+		ticketID).Scan(&owner, &repo, &number, &title); err != nil {
+		return nil, err
+	}
+	base := d.Settings.Get().Delivery.BaseBranch
+	if base == "" {
+		if base, err = d.Git.DefaultBranch(ctx, owner, repo); err != nil {
+			return nil, err
+		}
+	}
+	created, err := d.Git.AddBranch(ctx, owner, repo, base, gitx.BranchName(number, title),
+		fmt.Sprintf("ticket %s/%s#%d", owner, repo, number))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := d.Pool.Exec(ctx, `INSERT INTO ticket_worktrees (ticket_id, repo_owner, repo_name, path, source, branch, base,
+			base_commit, created_branch) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		ticketID, owner, repo, created.Path, created.Source, created.Branch, created.Base, created.BaseCommit, created.CreatedBranch); err != nil {
+		return nil, err
+	}
+	_, _ = d.Pool.Exec(ctx, `UPDATE tickets SET branch = $2 WHERE id::text = $1`, ticketID, created.Branch)
+	return created, nil
+}
+
+// cleanup removes the worktrees of closed tickets. A dirty or unowned worktree, and a branch with
+// unpushed commits, are kept, and the reason is recorded once.
+func (d *Dispatcher) cleanup(ctx context.Context) (int, error) {
+	rows, err := d.Pool.Query(ctx, `SELECT w.id::text, w.ticket_id::text, w.path, w.source, w.branch, w.base, w.base_commit, w.created_branch
+		FROM ticket_worktrees w JOIN tickets t ON t.id = w.ticket_id
+		WHERE w.removed_at IS NULL AND w.preserved = '' AND t.state = 'closed'`)
+	if err != nil {
+		return 0, err
+	}
+	type row struct {
+		id, ticket string
+		wt         gitx.BranchWorktree
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.ticket, &r.wt.Path, &r.wt.Source, &r.wt.Branch, &r.wt.Base, &r.wt.BaseCommit, &r.wt.CreatedBranch); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	removed := 0
+	for _, r := range list {
+		d.mu.Lock()
+		busy := false
+		for _, run := range d.running {
+			if run.TicketID == r.ticket {
+				busy = true
+			}
+		}
+		d.mu.Unlock()
+		if busy {
+			continue
+		}
+		kept, err := d.Git.RemoveBranch(ctx, &r.wt)
+		if err != nil {
+			_, _ = d.Pool.Exec(ctx, `UPDATE ticket_worktrees SET preserved = $2 WHERE id::text = $1`, r.id, clip(kept, 500))
+			continue
+		}
+		removed++
+		_, _ = d.Pool.Exec(ctx, `UPDATE ticket_worktrees SET removed_at = now(), preserved = $2 WHERE id::text = $1`, r.id, clip(kept, 500))
+	}
+	return removed, nil
+}
+
+// Recover puts attempts that were running when the server stopped back in the queue. Their
+// workers died with the server.
+func Recover(ctx context.Context, pool *pgxpool.Pool, engine *workflow.Engine, maxExits int) (int, error) {
+	rows, err := pool.Query(ctx, `SELECT t.id::text, a.id::text FROM phase_attempts a JOIN tickets t ON t.phase_attempt_id = a.id
+		WHERE a.status = 'running'`)
+	if err != nil {
+		return 0, err
+	}
+	var pairs [][2]string
+	for rows.Next() {
+		var p [2]string
+		if err := rows.Scan(&p[0], &p[1]); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		pairs = append(pairs, p)
+	}
+	rows.Close()
+	for _, p := range pairs {
+		if err := engine.Requeue(ctx, p[0], p[1], "the server restarted while the worker ran", maxExits); err != nil {
+			return 0, err
+		}
+	}
+	return len(pairs), nil
+}

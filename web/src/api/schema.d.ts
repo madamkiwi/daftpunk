@@ -815,6 +815,79 @@ export interface paths {
         patch: operations["updateWorkStream"];
         trace?: never;
     };
+    "/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dispatcher's live workers and its last pass */
+        get: operations["getDispatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dispatch/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile now; starts workers on ready phases of projects with dispatch on */
+        post: operations["runDispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        /** Questions workers asked about this ticket, open ones first */
+        get: operations["listEscalations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/escalations/{escalationId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                escalationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a worker's question; the phase starts again with the answer in its brief */
+        post: operations["answerEscalation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -946,6 +1019,18 @@ export interface components {
                 baseBranch?: string;
                 maxBranchAgeHours?: number;
             };
+            /** @description The dispatcher. Nothing runs for a project until its own dispatch switch is on. */
+            dispatch?: {
+                /** @description Stop new workers starting; running ones finish. */
+                paused?: boolean;
+                concurrency?: number;
+                /** @description Must stay false; workers run in dry-run mode in this build. */
+                publish?: boolean;
+                leaseSeconds?: number;
+                /** @description Exits without submitting before the ticket waits for you. */
+                maxExits?: number;
+                runMinutes?: number;
+            };
             /** @description GitHub Issues and Projects sync. Reads only in this stage. */
             github?: {
                 /** @description GitHub Projects to follow. Each becomes a project with dispatch off. */
@@ -1030,6 +1115,8 @@ export interface components {
             };
             /** @description owner/name; an empty string goes back to the automatic choice. */
             primaryRepo?: string;
+            /** @description Let the dispatcher run workers on this project's tickets. */
+            dispatchEnabled?: boolean;
         };
         Ticket: {
             id: string;
@@ -1086,6 +1173,11 @@ export interface components {
             blockedReason: string;
             /** Format: date-time */
             startedAt: string | null;
+            /** @description The ticket branch */
+            branch: string;
+            worktreePath: string;
+            /** @description Worker questions waiting for an answer. */
+            openQuestions: number;
         };
         Dependency: {
             owner: string;
@@ -1214,6 +1306,41 @@ export interface components {
             title?: string;
             plan?: string;
             branch?: string;
+        };
+        DispatchPass: {
+            /** Format: date-time */
+            at: string | null;
+            started: number;
+            /** @description Ready agent phases on projects with dispatch on. */
+            ready: number;
+            /** @description Why workers were not started */
+            skipped: string;
+            worktreesRemoved: number;
+            error: string;
+            capacity: number;
+        };
+        DispatchRunning: {
+            ticketId: string;
+            attemptId: string;
+            phase: string;
+            taskType: string;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        DispatchStatus: {
+            last: components["schemas"]["DispatchPass"];
+            running: components["schemas"]["DispatchRunning"][];
+        };
+        Escalation: {
+            id: string;
+            attemptId: string;
+            phase: string;
+            question: string;
+            answer: string;
+            /** Format: date-time */
+            askedAt: string;
+            /** Format: date-time */
+            answeredAt: string | null;
         };
         WorkerInput: {
             name: string;
@@ -1395,6 +1522,9 @@ export interface components {
                 reviewsRunning: number;
                 reviewConcurrency: number;
                 reviewsPaused: boolean;
+                dispatchRunning: number;
+                dispatchConcurrency: number;
+                dispatchPaused: boolean;
             };
             usage: components["schemas"]["PlanUsage"];
             inFlight: {
@@ -2907,6 +3037,91 @@ export interface operations {
             };
             400: components["responses"]["Invalid"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getDispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dispatcher status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchStatus"];
+                };
+            };
+        };
+    };
+    runDispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pass */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchPass"];
+                };
+            };
+        };
+    };
+    listEscalations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Escalations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Escalation"][];
+                };
+            };
+        };
+    };
+    answerEscalation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                escalationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    answer: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["TicketDetailResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

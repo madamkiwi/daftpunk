@@ -38,11 +38,9 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.Handle("/api/v1/", withOperator(startup.OperatorID, restMux))
 
-	// The tool endpoint authenticates separately and never inherits the operator identity.
-	// The protocol handler itself arrives with the dispatcher (stage 8).
-	mux.Handle("/mcp", requireMCPKey(s.app.Cfg.MCPAPIKey, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotImplemented, "the tool endpoint is not available yet")
-	})))
+	// The tool endpoint authenticates separately and never inherits the operator identity: the
+	// server's API key, then a worker credential bound to one phase attempt.
+	mux.Handle("/mcp", requireMCPKey(s.app.Cfg.MCPAPIKey, s.app.Tools))
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

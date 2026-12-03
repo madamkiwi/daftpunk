@@ -38,6 +38,9 @@ func (c *Claude) Args(req Request) []string {
 	if req.ReadOnly {
 		mode = "plan"
 	}
+	if req.PermissionMode != "" {
+		mode = req.PermissionMode
+	}
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
 		"--permission-mode", mode}
 	if req.Model != "" {
@@ -54,6 +57,11 @@ func (c *Claude) Args(req Request) []string {
 	}
 	if req.Tools != nil {
 		args = append(args, "--tools", strings.Join(req.Tools, ","))
+	}
+	if len(req.AllowedTools) > 0 {
+		// One comma-separated value: the prompt goes in on standard input, so nothing after this
+		// flag can be swallowed as another tool name.
+		args = append(args, "--allowedTools", strings.Join(req.AllowedTools, ","))
 	}
 	if req.SystemPrompt != "" {
 		args = append(args, "--system-prompt", req.SystemPrompt)
