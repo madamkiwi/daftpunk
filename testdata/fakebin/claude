@@ -43,7 +43,7 @@ if [[ -n "${FAKE_CLAUDE_ENV:-}" ]]; then
   } >> "$FAKE_CLAUDE_ENV"
 fi
 
-if [[ -n "${FAKE_CLAUDE_TOUCH:-}" ]]; then echo "made by the fake worker" > "$FAKE_CLAUDE_TOUCH"; fi
+if [[ -n "${FAKE_CLAUDE_TOUCH:-}" ]]; then echo "made by the fake worker $RANDOM $(date +%s)" >> "$FAKE_CLAUDE_TOUCH"; fi
 if [[ "${FAKE_CLAUDE_COMMIT:-0}" == "1" ]]; then
   "${FAKE_CLAUDE_GIT:-git}" add -A >/dev/null
   "${FAKE_CLAUDE_GIT:-git}" -c user.name=fake -c user.email=fake@example.com commit -q -m "fake worker change" >/dev/null

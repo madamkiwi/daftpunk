@@ -72,6 +72,7 @@ type App struct {
 	Leases     *dispatch.Leases
 	Dispatcher *dispatch.Dispatcher
 	Tools      *dispatch.Tools
+	Hooks      *dispatch.Hooks
 	// DispatcherKey signs dispatched workers' credentials.
 	DispatcherKey []byte
 	TicketStore   *tickets.Store
@@ -256,10 +257,13 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	}
 	key := func() []byte { return a.DispatcherKey }
 	a.Leases = &dispatch.Leases{Redis: a.Redis}
-	a.Tools = &dispatch.Tools{Pool: a.Pool, Engine: a.Engine, Leases: a.Leases, Settings: a.Settings, Git: a.Git, Key: key}
+	publisher := &dispatch.Publisher{Pool: a.Pool, Git: a.Git, GitHub: a.GhCli}
+	a.Tools = &dispatch.Tools{Pool: a.Pool, Engine: a.Engine, Leases: a.Leases, Settings: a.Settings, Git: a.Git, Key: key,
+		Publisher: publisher}
 	a.Dispatcher = &dispatch.Dispatcher{Pool: a.Pool, Engine: a.Engine, Runs: a.Runs, Workers: a.Workers, Settings: a.Settings,
 		Prompts: a.Prompts, Git: a.Git, Leases: a.Leases, Hub: a.Activity, Key: key, MCPURL: "http://" + cfg.Addr + "/mcp",
-		MCPKey: cfg.MCPAPIKey, DataDir: cfg.DataDir, Log: log}
+		MCPKey: cfg.MCPAPIKey, DataDir: cfg.DataDir, Log: log, GitHub: a.GhCli, HookBase: "http://" + cfg.Addr}
+	a.Hooks = &dispatch.Hooks{Pool: a.Pool, Engine: a.Engine, Key: key, Kick: a.Dispatcher.Kick}
 
 	// GitHub Projects sync, read-only. It starts with the other background work.
 	a.Sync = &ghsync.Service{Pool: a.Pool, Gh: a.GhCli, Settings: a.Settings, Log: log}

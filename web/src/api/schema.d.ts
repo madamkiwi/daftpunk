@@ -888,6 +888,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tickets/{ticketId}/attempts/{attemptId}/hook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        /** Where to send the signed webhook or callback for an attempt, and the secret to sign it with */
+        get: operations["getAttemptHook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1024,8 +1044,10 @@ export interface components {
                 /** @description Stop new workers starting; running ones finish. */
                 paused?: boolean;
                 concurrency?: number;
-                /** @description Must stay false; workers run in dry-run mode in this build. */
+                /** @description Push the ticket branch and open its pull request, under your name, when a worker submits. Workers never push themselves. Off by default. */
                 publish?: boolean;
+                /** @description Bring a validated ticket's pull request up to date and squash-merge it, pinned to the checked head. Off by default. */
+                merge?: boolean;
                 leaseSeconds?: number;
                 /** @description Exits without submitting before the ticket waits for you. */
                 maxExits?: number;
@@ -1178,6 +1200,9 @@ export interface components {
             worktreePath: string;
             /** @description Worker questions waiting for an answer. */
             openQuestions: number;
+            /** @description The ticket's pull request */
+            prNumber: number | null;
+            prUrl: string;
         };
         Dependency: {
             owner: string;
@@ -1316,6 +1341,8 @@ export interface components {
             /** @description Why workers were not started */
             skipped: string;
             worktreesRemoved: number;
+            /** @description Gates */
+            phasesMoved: number;
             error: string;
             capacity: number;
         };
@@ -3122,6 +3149,35 @@ export interface operations {
             200: components["responses"]["TicketDetailResponse"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getAttemptHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticketId: string;
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        /** @description Sign the raw body with HMAC-SHA256 under this secret. */
+                        secret: string;
+                        /** @description Send the signature in this header as sha256=<hex>. */
+                        header: string;
+                    };
+                };
+            };
         };
     };
 }

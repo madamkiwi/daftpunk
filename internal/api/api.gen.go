@@ -1044,6 +1044,9 @@ type DispatchPass struct {
 	Capacity int        `json:"capacity"`
 	Error    string     `json:"error"`
 
+	// PhasesMoved Gates
+	PhasesMoved int `json:"phasesMoved"`
+
 	// Ready Ready agent phases on projects with dispatch on.
 	Ready int `json:"ready"`
 
@@ -1630,10 +1633,13 @@ type Settings struct {
 		// MaxExits Exits without submitting before the ticket waits for you.
 		MaxExits *int `json:"maxExits,omitempty"`
 
+		// Merge Bring a validated ticket's pull request up to date and squash-merge it, pinned to the checked head. Off by default.
+		Merge *bool `json:"merge,omitempty"`
+
 		// Paused Stop new workers starting; running ones finish.
 		Paused *bool `json:"paused,omitempty"`
 
-		// Publish Must stay false; workers run in dry-run mode in this build.
+		// Publish Push the ticket branch and open its pull request, under your name, when a worker submits. Workers never push themselves. Off by default.
 		Publish    *bool `json:"publish,omitempty"`
 		RunMinutes *int  `json:"runMinutes,omitempty"`
 	} `json:"dispatch,omitempty"`
@@ -1803,9 +1809,13 @@ type Ticket struct {
 	ParentRef      string            `json:"parentRef"`
 	PhaseAttemptId *string           `json:"phaseAttemptId"`
 	PhaseStatus    TicketPhaseStatus `json:"phaseStatus"`
-	Priority       TicketPriority    `json:"priority"`
-	ProjectId      string            `json:"projectId"`
-	ProjectTitle   string            `json:"projectTitle"`
+
+	// PrNumber The ticket's pull request
+	PrNumber     *int           `json:"prNumber"`
+	PrUrl        string         `json:"prUrl"`
+	Priority     TicketPriority `json:"priority"`
+	ProjectId    string         `json:"projectId"`
+	ProjectTitle string         `json:"projectTitle"`
 
 	// Removed The item is no longer on the project.
 	Removed     bool        `json:"removed"`
@@ -1882,9 +1892,13 @@ type TicketDetail struct {
 	ParentRef      string                  `json:"parentRef"`
 	PhaseAttemptId *string                 `json:"phaseAttemptId"`
 	PhaseStatus    TicketDetailPhaseStatus `json:"phaseStatus"`
-	Priority       TicketDetailPriority    `json:"priority"`
-	ProjectId      string                  `json:"projectId"`
-	ProjectTitle   string                  `json:"projectTitle"`
+
+	// PrNumber The ticket's pull request
+	PrNumber     *int                 `json:"prNumber"`
+	PrUrl        string               `json:"prUrl"`
+	Priority     TicketDetailPriority `json:"priority"`
+	ProjectId    string               `json:"projectId"`
+	ProjectTitle string               `json:"projectTitle"`
 
 	// Removed The item is no longer on the project.
 	Removed     bool        `json:"removed"`
@@ -2374,6 +2388,9 @@ type ServerInterface interface {
 	// ApprovePhase Approve the current human-approval step
 	// (POST /tickets/{ticketId}/attempts/{attemptId}/approve)
 	ApprovePhase(w http.ResponseWriter, r *http.Request, ticketId string, attemptId string)
+	// GetAttemptHook Where to send the signed webhook or callback for an attempt, and the secret to sign it with
+	// (GET /tickets/{ticketId}/attempts/{attemptId}/hook)
+	GetAttemptHook(w http.ResponseWriter, r *http.Request, ticketId string, attemptId string)
 	// RetryPhase Start a failed phase again
 	// (POST /tickets/{ticketId}/attempts/{attemptId}/retry)
 	RetryPhase(w http.ResponseWriter, r *http.Request, ticketId string, attemptId string)
@@ -3456,6 +3473,41 @@ func (siw *ServerInterfaceWrapper) ApprovePhase(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetAttemptHook operation middleware
+func (siw *ServerInterfaceWrapper) GetAttemptHook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", r.PathValue("ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", r.PathValue("attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAttemptHook(w, r, ticketId, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RetryPhase operation middleware
 func (siw *ServerInterfaceWrapper) RetryPhase(w http.ResponseWriter, r *http.Request) {
 
@@ -4207,6 +4259,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dispatch/run", wrapper.RunDispatch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/escalations", wrapper.ListEscalations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/escalations/{escalationId}/answer", wrapper.AnswerEscalation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/attempts/{attemptId}/hook", wrapper.GetAttemptHook)
 
 	return m
 }

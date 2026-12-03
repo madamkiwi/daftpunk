@@ -349,7 +349,7 @@ function Dispatch() {
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-[14px] font-semibold text-white/90">Dispatch</h2>
         <span className="text-[12px] text-white/40">
-          Workers run on ready phases of started tickets in projects with dispatch on. Dry run: they commit on the ticket branch, and pushing and gh are blocked.
+          Workers run on ready phases of started tickets in projects with dispatch on. Workers never push: they commit on the ticket branch, and daftpunk publishes and merges only when you turn those on below.
         </span>
       </div>
       {d && (
@@ -365,6 +365,15 @@ function Dispatch() {
               {[1, 2, 3, 4, 6, 8].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
+          <label className="flex items-center gap-1.5" title="Push the ticket branch and open its pull request, under your GitHub name, when a worker submits.">
+            <input type="checkbox" checked={!!d.publish} onChange={(e) => save.mutate({ publish: e.target.checked })} className="accent-[#3ef08f]" />
+            Publish (push and open pull requests)
+          </label>
+          <label className="flex items-center gap-1.5" title="Update a validated ticket's pull request with its base and squash-merge it, pinned to the checked head, under your GitHub name.">
+            <input type="checkbox" checked={!!d.merge} onChange={(e) => save.mutate({ merge: e.target.checked })} className="accent-[#3ef08f]" />
+            Merge
+          </label>
+          {(d.publish || d.merge) && <span className="text-[11px] text-amber-200/80">Writes to GitHub under your name.</span>}
           <span className="text-white/40">A worker that stops {d.maxExits} times without submitting asks you what to do.</span>
           <button className="btn ml-auto" disabled={run.isPending} onClick={() => run.mutate()}>
             {run.isPending ? "Checking…" : "Dispatch now"}
@@ -375,7 +384,8 @@ function Dispatch() {
       {last?.at && (
         <p className="text-[12px] text-white/45">
           Last pass <Ago at={last.at} />: {last.ready} ready, {last.started} started
-          {last.skipped ? ` (${last.skipped})` : ""}{last.worktreesRemoved ? `, ${last.worktreesRemoved} worktrees removed` : ""}
+          {last.skipped ? ` (${last.skipped})` : ""}{last.phasesMoved ? `, ${last.phasesMoved} gates or merges moved` : ""}
+          {last.worktreesRemoved ? `, ${last.worktreesRemoved} worktrees removed` : ""}
           {last.error && <span className="text-red-300"> · {last.error}</span>}
         </p>
       )}

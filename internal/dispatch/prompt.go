@@ -21,6 +21,8 @@ type brief struct {
 	Answers                                             [][2]string
 	DependencyOutputs                                   []string
 	PhaseOutputs                                        map[string]any
+	// MergeBase is the latest base commit, fetched for a conflict resolver to merge.
+	MergeBase string
 }
 
 // loadBrief gathers the ticket, earlier attempts in this run, the operator's answers, and the
@@ -106,12 +108,16 @@ func (b brief) prompt(readOnly bool) string {
 	}
 	fmt.Fprintf(&sb, "\n\nYour working copy is %s, on branch %s, cut from a fresh %s at %s.\n", b.Worktree, b.Branch, b.Base,
 		shortSHA(b.BaseCommit))
+	if b.MergeBase != "" {
+		fmt.Fprintf(&sb, "The pull request conflicts with %s. The latest %s is already fetched as commit %s: run git merge %s in your working copy, resolve the conflicts keeping both sides' intent, run the tests, and commit the merge.\n",
+			b.Base, b.Base, b.MergeBase, b.MergeBase)
+	}
 	if readOnly {
 		sb.WriteString("This phase is read-only: do not change, create, or delete files. The worktree is checked afterwards.\n")
 	} else {
 		sb.WriteString("Keep the change small and mergeable to the base branch on its own. Commit your work on this branch.\n")
 	}
-	sb.WriteString("This is a dry run: pushing and the gh tool are blocked. Do not push or open a pull request; submit when your commits are on the branch.\n")
+	sb.WriteString("Do not push or open a pull request yourself: pushing and the gh tool are blocked in your environment. Submit when your commits are on the branch; daftpunk publishes the branch afterwards when publishing is on.\n")
 
 	section(&sb, "Objective", b.Objective)
 	section(&sb, "Success criteria", b.SuccessCriteria)

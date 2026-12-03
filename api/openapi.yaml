@@ -812,6 +812,25 @@ paths:
         "200": { $ref: "#/components/responses/TicketDetailResponse" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /tickets/{ticketId}/attempts/{attemptId}/hook:
+    parameters:
+      - { name: ticketId, in: path, required: true, schema: { type: string } }
+      - { name: attemptId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getAttemptHook
+      summary: Where to send the signed webhook or callback for an attempt, and the secret to sign it with
+      responses:
+        "200":
+          description: The hook
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, secret, header]
+                properties:
+                  url: { type: string }
+                  secret: { type: string, description: "Sign the raw body with HMAC-SHA256 under this secret." }
+                  header: { type: string, description: "Send the signature in this header as sha256=<hex>." }
 components:
   responses:
     Invalid:
@@ -973,7 +992,8 @@ components:
           properties:
             paused: { type: boolean, description: Stop new workers starting; running ones finish. }
             concurrency: { type: integer, minimum: 1 }
-            publish: { type: boolean, description: Must stay false; workers run in dry-run mode in this build. }
+            publish: { type: boolean, description: "Push the ticket branch and open its pull request, under your name, when a worker submits. Workers never push themselves. Off by default." }
+            merge: { type: boolean, description: "Bring a validated ticket's pull request up to date and squash-merge it, pinned to the checked head. Off by default." }
             leaseSeconds: { type: integer, minimum: 30, maximum: 600 }
             maxExits: { type: integer, minimum: 1, description: Exits without submitting before the ticket waits for you. }
             runMinutes: { type: integer, minimum: 1, maximum: 55 }
@@ -1067,7 +1087,7 @@ components:
       required: [id, projectId, projectTitle, kind, repoOwner, repoName, issueNumber, url, title, issueState, stateReason,
         statusOption, state, priority, type, assignees, labels, fields, parentRef, archived, removed, blockedByOpen,
         githubUpdatedAt, updatedAt, objective, successCriteria, acceptanceTest, context, workStreamId, workflowName,
-        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt, branch, worktreePath, openQuestions]
+        workflowStatus, currentPhase, phaseStatus, phaseAttemptId, blockedReason, startedAt, branch, worktreePath, openQuestions, prNumber, prUrl]
       properties:
         id: { type: string }
         projectId: { type: string }
@@ -1108,6 +1128,8 @@ components:
         branch: { type: string, description: The ticket branch, once the dispatcher has made one. }
         worktreePath: { type: string }
         openQuestions: { type: integer, description: Worker questions waiting for an answer. }
+        prNumber: { type: integer, nullable: true, description: The ticket's pull request, once daftpunk opened or found it. }
+        prUrl: { type: string }
     Dependency:
       type: object
       required: [owner, repo, number, state, title, url, ticketId]
@@ -1246,13 +1268,14 @@ components:
         branch: { type: string }
     DispatchPass:
       type: object
-      required: [at, started, ready, skipped, worktreesRemoved, error, capacity]
+      required: [at, started, ready, skipped, worktreesRemoved, phasesMoved, error, capacity]
       properties:
         at: { type: string, format: date-time, nullable: true }
         started: { type: integer }
         ready: { type: integer, description: Ready agent phases on projects with dispatch on. }
         skipped: { type: string, description: Why workers were not started, when they were not. }
         worktreesRemoved: { type: integer }
+        phasesMoved: { type: integer, description: Gates, external phases, and merges that moved on this pass. }
         error: { type: string }
         capacity: { type: integer }
     DispatchRunning:

@@ -324,6 +324,9 @@ type Ticket struct {
 	WorktreePath string `json:"worktreePath"`
 	// OpenQuestions counts escalations waiting for the operator's answer.
 	OpenQuestions int `json:"openQuestions"`
+	// The ticket's pull request, once daftpunk opened or found it.
+	PRNumber *int   `json:"prNumber"`
+	PRURL    string `json:"prUrl"`
 }
 
 // TicketDetail adds the body, phase outputs, and both directions of the dependency graph.
@@ -344,7 +347,7 @@ const ticketCols = `t.id::text, t.project_id::text, p.title, t.kind, t.repo_owne
 		WHERE v.id = t.workflow_version_id), ''), t.workflow_status, t.current_phase, t.phase_status,
 	t.phase_attempt_id::text, t.blocked_reason, t.started_at, t.branch,
 	coalesce((SELECT w.path FROM ticket_worktrees w WHERE w.ticket_id = t.id AND w.removed_at IS NULL), ''),
-	(SELECT count(*) FROM escalations e WHERE e.ticket_id = t.id AND e.answered_at IS NULL)`
+	(SELECT count(*) FROM escalations e WHERE e.ticket_id = t.id AND e.answered_at IS NULL), t.pr_number, t.pr_url`
 
 func scanTicket(row pgx.Row, extra ...any) (Ticket, error) {
 	var t Ticket
@@ -354,7 +357,7 @@ func scanTicket(row pgx.Row, extra ...any) (Ticket, error) {
 		&t.Labels, &fields, &t.ParentRef, &t.Archived, &t.Removed, &t.BlockedByOpen, &t.GithubUpdatedAt, &t.UpdatedAt,
 		&t.Objective, &t.SuccessCriteria, &t.AcceptanceTest, &t.Context, &t.WorkStreamID, &t.WorkflowName,
 		&t.WorkflowStatus, &t.CurrentPhase, &t.PhaseStatus, &t.PhaseAttemptID, &t.BlockedReason, &t.StartedAt,
-		&t.Branch, &t.WorktreePath, &t.OpenQuestions}
+		&t.Branch, &t.WorktreePath, &t.OpenQuestions, &t.PRNumber, &t.PRURL}
 	err := row.Scan(append(dest, extra...)...)
 	t.Fields = map[string]string{}
 	_ = json.Unmarshal(fields, &t.Fields)
