@@ -242,6 +242,102 @@ func (e RunStatus) Valid() bool {
 	}
 }
 
+// Defines values for SessionOrigin.
+const (
+	SessionOriginAutomation  SessionOrigin = "automation"
+	SessionOriginDispatched  SessionOrigin = "dispatched"
+	SessionOriginInteractive SessionOrigin = "interactive"
+	SessionOriginSubagent    SessionOrigin = "subagent"
+)
+
+// Valid indicates whether the value is a known member of the SessionOrigin enum.
+func (e SessionOrigin) Valid() bool {
+	switch e {
+	case SessionOriginAutomation:
+		return true
+	case SessionOriginDispatched:
+		return true
+	case SessionOriginInteractive:
+		return true
+	case SessionOriginSubagent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionDetailOrigin.
+const (
+	SessionDetailOriginAutomation  SessionDetailOrigin = "automation"
+	SessionDetailOriginDispatched  SessionDetailOrigin = "dispatched"
+	SessionDetailOriginInteractive SessionDetailOrigin = "interactive"
+	SessionDetailOriginSubagent    SessionDetailOrigin = "subagent"
+)
+
+// Valid indicates whether the value is a known member of the SessionDetailOrigin enum.
+func (e SessionDetailOrigin) Valid() bool {
+	switch e {
+	case SessionDetailOriginAutomation:
+		return true
+	case SessionDetailOriginDispatched:
+		return true
+	case SessionDetailOriginInteractive:
+		return true
+	case SessionDetailOriginSubagent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionLinkKind.
+const (
+	Issue       SessionLinkKind = "issue"
+	PullRequest SessionLinkKind = "pull_request"
+	Reference   SessionLinkKind = "reference"
+)
+
+// Valid indicates whether the value is a known member of the SessionLinkKind enum.
+func (e SessionLinkKind) Valid() bool {
+	switch e {
+	case Issue:
+		return true
+	case PullRequest:
+		return true
+	case Reference:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionLinkSource.
+const (
+	SessionLinkSourceBranch   SessionLinkSource = "branch"
+	SessionLinkSourceDaftpunk SessionLinkSource = "daftpunk"
+	SessionLinkSourceOperator SessionLinkSource = "operator"
+	SessionLinkSourcePrLink   SessionLinkSource = "pr_link"
+	SessionLinkSourcePrompt   SessionLinkSource = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the SessionLinkSource enum.
+func (e SessionLinkSource) Valid() bool {
+	switch e {
+	case SessionLinkSourceBranch:
+		return true
+	case SessionLinkSourceDaftpunk:
+		return true
+	case SessionLinkSourceOperator:
+		return true
+	case SessionLinkSourcePrLink:
+		return true
+	case SessionLinkSourcePrompt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingsDeliveryMode.
 const (
 	StreamBranch SettingsDeliveryMode = "stream_branch"
@@ -338,6 +434,30 @@ func (e ListFeedbackParamsStatus) Valid() bool {
 	}
 }
 
+// Defines values for ListSessionsParamsOrigin.
+const (
+	ListSessionsParamsOriginAutomation  ListSessionsParamsOrigin = "automation"
+	ListSessionsParamsOriginDispatched  ListSessionsParamsOrigin = "dispatched"
+	ListSessionsParamsOriginInteractive ListSessionsParamsOrigin = "interactive"
+	ListSessionsParamsOriginSubagent    ListSessionsParamsOrigin = "subagent"
+)
+
+// Valid indicates whether the value is a known member of the ListSessionsParamsOrigin enum.
+func (e ListSessionsParamsOrigin) Valid() bool {
+	switch e {
+	case ListSessionsParamsOriginAutomation:
+		return true
+	case ListSessionsParamsOriginDispatched:
+		return true
+	case ListSessionsParamsOriginInteractive:
+		return true
+	case ListSessionsParamsOriginSubagent:
+		return true
+	default:
+		return false
+	}
+}
+
 // ClaudeStatus defines model for ClaudeStatus.
 type ClaudeStatus struct {
 	AuthMethod     *string    `json:"authMethod,omitempty"`
@@ -347,6 +467,19 @@ type ClaudeStatus struct {
 	Ok             *bool      `json:"ok,omitempty"`
 	Problems       *[]string  `json:"problems,omitempty"`
 	Version        *string    `json:"version,omitempty"`
+}
+
+// CollectorPass defines model for CollectorPass.
+type CollectorPass struct {
+	At       *time.Time `json:"at,omitempty"`
+	Bytes    *int64     `json:"bytes,omitempty"`
+	Duration *string    `json:"duration,omitempty"`
+	Errors   *[]string  `json:"errors,omitempty"`
+	Files    *int       `json:"files,omitempty"`
+
+	// Read Files with new lines this pass.
+	Read     *int `json:"read,omitempty"`
+	Sessions *int `json:"sessions,omitempty"`
 }
 
 // Error defines model for Error.
@@ -537,6 +670,102 @@ type RunProgress struct {
 		Turns     *int `json:"turns,omitempty"`
 	} `json:"work,omitempty"`
 }
+
+// Session defines model for Session.
+type Session struct {
+	Branch     *string `json:"branch,omitempty"`
+	Cwd        *string `json:"cwd,omitempty"`
+	Entrypoint *string `json:"entrypoint,omitempty"`
+
+	// Id The Claude Code session ID
+	Id             string        `json:"id"`
+	LastActivityAt *time.Time    `json:"lastActivityAt,omitempty"`
+	Links          []SessionLink `json:"links"`
+	Messages       int           `json:"messages"`
+	Model          *string       `json:"model,omitempty"`
+	Origin         SessionOrigin `json:"origin"`
+	ParentId       *string       `json:"parentId,omitempty"`
+	Prompts        int           `json:"prompts"`
+	RepoName       *string       `json:"repoName,omitempty"`
+	RepoOwner      *string       `json:"repoOwner,omitempty"`
+	RunId          *string       `json:"runId,omitempty"`
+	StartedAt      *time.Time    `json:"startedAt,omitempty"`
+	Subagents      *int          `json:"subagents,omitempty"`
+	Title          *string       `json:"title,omitempty"`
+	ToolCalls      int           `json:"toolCalls"`
+	TranscriptPath string        `json:"transcriptPath"`
+	Usage          struct {
+		CacheRead  *int64 `json:"cacheRead,omitempty"`
+		CacheWrite *int64 `json:"cacheWrite,omitempty"`
+		Input      *int64 `json:"input,omitempty"`
+		Output     *int64 `json:"output,omitempty"`
+	} `json:"usage"`
+	Version *string `json:"version,omitempty"`
+}
+
+// SessionOrigin defines model for Session.Origin.
+type SessionOrigin string
+
+// SessionDetail defines model for SessionDetail.
+type SessionDetail struct {
+	Branch     *string `json:"branch,omitempty"`
+	Cwd        *string `json:"cwd,omitempty"`
+	Entrypoint *string `json:"entrypoint,omitempty"`
+
+	// Id The Claude Code session ID
+	Id             string              `json:"id"`
+	LastActivityAt *time.Time          `json:"lastActivityAt,omitempty"`
+	Links          []SessionLink       `json:"links"`
+	Messages       int                 `json:"messages"`
+	Model          *string             `json:"model,omitempty"`
+	Origin         SessionDetailOrigin `json:"origin"`
+	ParentId       *string             `json:"parentId,omitempty"`
+	PromptList     []struct {
+		Position *int       `json:"position,omitempty"`
+		SentAt   *time.Time `json:"sentAt,omitempty"`
+		Text     *string    `json:"text,omitempty"`
+	} `json:"promptList"`
+	Prompts        int        `json:"prompts"`
+	RepoName       *string    `json:"repoName,omitempty"`
+	RepoOwner      *string    `json:"repoOwner,omitempty"`
+	RunId          *string    `json:"runId,omitempty"`
+	StartedAt      *time.Time `json:"startedAt,omitempty"`
+	SubagentList   []Session  `json:"subagentList"`
+	Subagents      *int       `json:"subagents,omitempty"`
+	Title          *string    `json:"title,omitempty"`
+	ToolCalls      int        `json:"toolCalls"`
+	TranscriptPath string     `json:"transcriptPath"`
+	Usage          struct {
+		CacheRead  *int64 `json:"cacheRead,omitempty"`
+		CacheWrite *int64 `json:"cacheWrite,omitempty"`
+		Input      *int64 `json:"input,omitempty"`
+		Output     *int64 `json:"output,omitempty"`
+	} `json:"usage"`
+	Version *string `json:"version,omitempty"`
+}
+
+// SessionDetailOrigin defines model for SessionDetail.Origin.
+type SessionDetailOrigin string
+
+// SessionLink defines model for SessionLink.
+type SessionLink struct {
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+
+	// Inferred False for links made by daftpunk or the operator.
+	Inferred  bool              `json:"inferred"`
+	Kind      SessionLinkKind   `json:"kind"`
+	Number    int               `json:"number"`
+	RepoName  string            `json:"repoName"`
+	RepoOwner string            `json:"repoOwner"`
+	Source    SessionLinkSource `json:"source"`
+	Url       string            `json:"url"`
+}
+
+// SessionLinkKind defines model for SessionLink.Kind.
+type SessionLinkKind string
+
+// SessionLinkSource defines model for SessionLink.Source.
+type SessionLinkSource string
 
 // Settings defines model for Settings.
 type Settings struct {
@@ -747,6 +976,36 @@ type ListRunsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListSessionsParams defines parameters for ListSessions.
+type ListSessionsParams struct {
+	Origin *ListSessionsParamsOrigin `form:"origin,omitempty" json:"origin,omitempty"`
+
+	// Repo owner/repo
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// Linked Only sessions linked to this pull request or issue (address or owner/repo#number).
+	Linked *string `form:"linked,omitempty" json:"linked,omitempty"`
+
+	// Q Matched against title
+	Q         *string `form:"q,omitempty" json:"q,omitempty"`
+	Subagents *bool   `form:"subagents,omitempty" json:"subagents,omitempty"`
+	Limit     *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSessionsParamsOrigin defines parameters for ListSessions.
+type ListSessionsParamsOrigin string
+
+// RemoveSessionLinkParams defines parameters for RemoveSessionLink.
+type RemoveSessionLinkParams struct {
+	Target string `form:"target" json:"target"`
+}
+
+// AddSessionLinkJSONBody defines parameters for AddSessionLink.
+type AddSessionLinkJSONBody struct {
+	// Target A pull request or issue address
+	Target string `json:"target"`
+}
+
 // PatchSettingsJSONBody defines parameters for PatchSettings.
 type PatchSettingsJSONBody map[string]interface{}
 
@@ -759,6 +1018,9 @@ type CreateReviewsJSONRequestBody CreateReviewsJSONBody
 // RerunReviewJSONRequestBody defines body for RerunReview for application/json ContentType.
 type RerunReviewJSONRequestBody RerunReviewJSONBody
 
+// AddSessionLinkJSONRequestBody defines body for AddSessionLink for application/json ContentType.
+type AddSessionLinkJSONRequestBody AddSessionLinkJSONBody
+
 // PatchSettingsJSONRequestBody defines body for PatchSettings for application/json ContentType.
 type PatchSettingsJSONRequestBody PatchSettingsJSONBody
 
@@ -770,6 +1032,9 @@ type UpdateWorkerJSONRequestBody = WorkerInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetCollector The most recent pass of the session collector
+	// (GET /collector)
+	GetCollector(w http.ResponseWriter, r *http.Request)
 	// ListFeedback Reviews other people left on the operator's own pull requests
 	// (GET /feedback)
 	ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams)
@@ -818,6 +1083,18 @@ type ServerInterface interface {
 
 	// (GET /runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string)
+	// ListSessions Claude Code sessions indexed from transcripts, most recently active first
+	// (GET /sessions)
+	ListSessions(w http.ResponseWriter, r *http.Request, params ListSessionsParams)
+
+	// (GET /sessions/{sessionId})
+	GetSession(w http.ResponseWriter, r *http.Request, sessionId string)
+	// RemoveSessionLink Remove a link you made
+	// (DELETE /sessions/{sessionId}/links)
+	RemoveSessionLink(w http.ResponseWriter, r *http.Request, sessionId string, params RemoveSessionLinkParams)
+	// AddSessionLink Link a session to a pull request or issue yourself
+	// (POST /sessions/{sessionId}/links)
+	AddSessionLink(w http.ResponseWriter, r *http.Request, sessionId string)
 
 	// (GET /settings)
 	GetSettings(w http.ResponseWriter, r *http.Request)
@@ -852,6 +1129,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetCollector operation middleware
+func (siw *ServerInterfaceWrapper) GetCollector(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCollector(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListFeedback operation middleware
 func (siw *ServerInterfaceWrapper) ListFeedback(w http.ResponseWriter, r *http.Request) {
@@ -1268,6 +1559,198 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSessionsParams
+
+	// ------------- Optional query parameter "origin" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "origin", r.URL.Query(), &params.Origin, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "origin"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "origin", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "linked" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "linked", r.URL.Query(), &params.Linked, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "linked"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "linked", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "subagents" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "subagents", r.URL.Query(), &params.Subagents, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "subagents"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subagents", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSessions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSession operation middleware
+func (siw *ServerInterfaceWrapper) GetSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sessionId" -------------
+	var sessionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", r.PathValue("sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSession(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveSessionLink operation middleware
+func (siw *ServerInterfaceWrapper) RemoveSessionLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sessionId" -------------
+	var sessionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", r.PathValue("sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveSessionLinkParams
+
+	// ------------- Required query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveSessionLink(w, r, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddSessionLink operation middleware
+func (siw *ServerInterfaceWrapper) AddSessionLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sessionId" -------------
+	var sessionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", r.PathValue("sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddSessionLink(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -1560,6 +2043,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/intake/run", wrapper.RunIntake)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/feedback", wrapper.ListFeedback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/feedback/{feedbackId}/acknowledge", wrapper.AcknowledgeFeedback)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sessions", wrapper.ListSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sessions/{sessionId}", wrapper.GetSession)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/sessions/{sessionId}/links", wrapper.RemoveSessionLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sessions/{sessionId}/links", wrapper.AddSessionLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/collector", wrapper.GetCollector)
 
 	return m
 }

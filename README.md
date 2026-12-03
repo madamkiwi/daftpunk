@@ -7,7 +7,7 @@ needs a human.
 
 ## Status
 
-Stages 1 to 4 of 9 are built:
+Stages 1 to 5 of 9 are built:
 
 1. **Server.** The server only listens on the loopback address. Database migrations run at
    startup, and only one server can use a given database at a time.
@@ -40,9 +40,22 @@ Stages 1 to 4 of 9 are built:
        for 30 minutes, or when someone dismisses the review daftpunk posted.
      - `feedback.watch` lists new reviews on your own open pull requests.
 
+5. **Sessions.** A collector indexes your Claude Code transcripts under `~/.claude/projects`,
+   including subagent transcripts. It runs every ten seconds and only ever reads.
+   - Each session records its origin (interactive, automation, dispatched by daftpunk, or
+     subagent), folder, repository, branch, model, token totals, counts, times, and your own
+     prompts. Assistant text, reasoning, and tool input and output stay in the transcript; only
+     its path is kept.
+   - Sessions are linked to pull requests and issues found in your prompts (addresses and
+     `owner/repo#number`), to an issue number at the start of the branch name, and to pull
+     requests Claude Code recorded creating. You can add your own links too; those, and links
+     to daftpunk's own runs, are marked as not inferred.
+   - Counters only grow, and a session's origin never moves back, so a dispatched session is
+     never relabelled as interactive.
+
 Before building a later stage, read its section in `docs/design-rules.md`.
 
-The session collector (stage 5) comes next.
+The activity stream, overview, and web application (stage 6) come next.
 
 ## Requirements
 
@@ -110,6 +123,20 @@ The watchers run every two minutes (`review.intake.pollSeconds`). `POST /api/v1/
 them at once and returns what each one did, and `GET /api/v1/intake` shows the last run.
 `GET /api/v1/feedback?status=new` lists new feedback, and
 `POST /api/v1/feedback/FEEDBACK_ID/acknowledge` clears an item.
+
+## Sessions
+
+```bash
+curl 'localhost:8090/api/v1/sessions?repo=OWNER/REPO'
+curl 'localhost:8090/api/v1/sessions?linked=OWNER/REPO%23NUMBER'
+curl localhost:8090/api/v1/sessions/SESSION_ID
+```
+
+The list is most recently active first and leaves out subagent sessions unless you pass
+`subagents=true`. A session's detail includes your prompts and its subagent sessions. To link a
+session yourself, send `POST /api/v1/sessions/SESSION_ID/links` with `{"target": "OWNER/REPO#NUMBER"}`.
+`GET /api/v1/collector` shows the collector's last pass. The first pass reads every transcript;
+after that, each pass reads only lines added since the last one.
 
 ## Test
 

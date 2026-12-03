@@ -19,6 +19,9 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/progress"
 )
 
+// Entrypoint is the CLAUDE_CODE_ENTRYPOINT value every harness run reports in its transcript.
+const Entrypoint = "daftpunk"
+
 // strippedEnv are removed from every harness process so runs use the operator's own Claude Code
 // login and never bill an API key that happens to be in the server's environment.
 var strippedEnv = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
@@ -154,7 +157,9 @@ func (c *Claude) Run(ctx context.Context, req Request, sink Sink) (*Result, erro
 	}
 	cmd := exec.CommandContext(ctx, bin, c.Args(req)...)
 	cmd.Dir = req.Cwd
-	cmd.Env = Env(os.Environ(), req.Env)
+	// The entrypoint marks daftpunk's own transcripts, so the session collector labels them as
+	// dispatched. The request's own variables come after it and can override it.
+	cmd.Env = Env(os.Environ(), append([]string{"CLAUDE_CODE_ENTRYPOINT=" + Entrypoint}, req.Env...))
 	cmd.Stdin = strings.NewReader(req.Prompt)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {

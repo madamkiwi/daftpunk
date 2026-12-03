@@ -22,6 +22,7 @@ if [[ -n "${FAKE_CLAUDE_LOG:-}" ]]; then
     printf '\n'
     printf 'ANTHROPIC_API_KEY=%s\n' "${ANTHROPIC_API_KEY-<unset>}"
     printf 'ANTHROPIC_AUTH_TOKEN=%s\n' "${ANTHROPIC_AUTH_TOKEN-<unset>}"
+    printf 'CLAUDE_CODE_ENTRYPOINT=%s\n' "${CLAUDE_CODE_ENTRYPOINT-<unset>}"
     printf 'PROMPT=%s\n' "$prompt"
   } >> "$FAKE_CLAUDE_LOG"
 fi

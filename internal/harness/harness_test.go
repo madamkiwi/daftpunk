@@ -68,7 +68,7 @@ func TestClaudeRunWithFake(t *testing.T) {
 		"[--max-budget-usd] [1.50]", "[--tools] [Read,Grep]", "[--append-system-prompt] [fixed rules]",
 		"[--json-schema]", "[--setting-sources] [project]", "[--strict-mcp-config]",
 		"[--exclude-dynamic-system-prompt-sections]", "ANTHROPIC_API_KEY=<unset>",
-		"ANTHROPIC_AUTH_TOKEN=<unset>", "PROMPT=review this"} {
+		"ANTHROPIC_AUTH_TOKEN=<unset>", "CLAUDE_CODE_ENTRYPOINT=daftpunk", "PROMPT=review this"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("fake claude log missing %q:\n%s", want, l)
 		}

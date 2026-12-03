@@ -43,6 +43,7 @@ DAFTPUNK_DATABASE_URL="postgres://daftpunk:daftpunk@127.0.0.1:5449/$smoke_db?ssl
 DAFTPUNK_REDIS_URL="$DAFTPUNK_TEST_REDIS_URL" \
 DAFTPUNK_MCP_API_KEY=smoke-key \
 DAFTPUNK_DATA_DIR="$(mktemp -d)" \
+DAFTPUNK_CLAUDE_PROJECTS_DIR="$(mktemp -d)" \
 DAFTPUNK_CLAUDE_BIN="$root/testdata/fakebin/claude" \
 DAFTPUNK_SKIP_GH_CHECK=true \
   scripts/with-env.sh bin/daftpunk >"$smoke_log" 2>&1 &
