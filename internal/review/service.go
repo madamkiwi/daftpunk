@@ -9,7 +9,8 @@
 //
 // The queue is durable and first in, first out, with its own capacity. Failures before
 // publication retry after 30 seconds, 2 minutes, and 10 minutes, with deadlines stored in
-// Postgres. A submission whose outcome is unknown is never repeated automatically.
+// Postgres. A submission GitHub rejects, or whose outcome is unknown, is never repeated
+// automatically; the review waits for the operator.
 package review
 
 import (
@@ -62,6 +63,8 @@ type Service struct {
 	RetryDelays  []time.Duration
 	DraftRecheck time.Duration
 	TickInterval time.Duration
+	// IntakeInterval, when set, replaces review.intake.pollSeconds. Used by tests.
+	IntakeInterval time.Duration
 
 	mu      sync.Mutex
 	active  map[string]context.CancelFunc
@@ -69,6 +72,9 @@ type Service struct {
 	wake    chan struct{}
 	stopAll context.CancelFunc
 	wg      sync.WaitGroup
+
+	intakeMu   sync.Mutex // one intake run at a time
+	lastIntake *IntakeResult
 }
 
 func New(d Deps) *Service {
@@ -106,10 +112,11 @@ func Recover(ctx context.Context, pool *pgxpool.Pool) (unknown, requeued int64, 
 	return unknown, tag.RowsAffected(), nil
 }
 
-// Start runs the launch loop until Stop is called.
+// Start runs the launch loop and the intake watchers until Stop is called.
 func (s *Service) Start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	s.stopAll = cancel
+	s.startIntake(ctx)
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -520,9 +527,17 @@ func (s *Service) publish(ctx context.Context, r Review, pr ghcli.PR, reviewed, 
 			finished_at = now() WHERE id = $1 AND status IN ('running', 'stopped')`, r.ID)
 		return err
 	case ghcli.Rejected(err):
-		// GitHub refused it, so nothing was written: retrying is safe.
-		_, _ = s.Pool.Exec(s.bg(), "UPDATE reviews SET publish_state = 'rejected' WHERE id = $1", r.ID)
-		return s.failAttempt(r, fmt.Errorf("GitHub rejected the submission: %w", err))
+		// GitHub refused it, so nothing was written. Sending the same submission again would be
+		// refused again, and a retry would first rerun the whole paid review, so stop and let the
+		// operator decide (design rule R1). Rerun stays available.
+		_, uerr := s.Pool.Exec(s.bg(), `UPDATE reviews SET publish_state = 'rejected', status = 'needs_attention',
+			next_attempt_at = NULL, finished_at = now(), updated_at = now(), error = $2
+			WHERE id = $1 AND status IN ('running', 'stopped')`, r.ID,
+			"GitHub rejected the submission, so nothing was posted. The findings are kept; rerun the review once the cause is fixed: "+err.Error())
+		if uerr != nil {
+			return uerr
+		}
+		return err
 	default:
 		// We cannot tell whether GitHub received it. Never repeat it automatically.
 		_, uerr := s.Pool.Exec(s.bg(), `UPDATE reviews SET publish_state = 'unknown', status = 'needs_attention',

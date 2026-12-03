@@ -14,6 +14,42 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for FeedbackState.
+const (
+	CHANGESREQUESTED FeedbackState = "CHANGES_REQUESTED"
+	COMMENTED        FeedbackState = "COMMENTED"
+)
+
+// Valid indicates whether the value is a known member of the FeedbackState enum.
+func (e FeedbackState) Valid() bool {
+	switch e {
+	case CHANGESREQUESTED:
+		return true
+	case COMMENTED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FeedbackStatus.
+const (
+	FeedbackStatusAcknowledged FeedbackStatus = "acknowledged"
+	FeedbackStatusNew          FeedbackStatus = "new"
+)
+
+// Valid indicates whether the value is a known member of the FeedbackStatus enum.
+func (e FeedbackStatus) Valid() bool {
+	switch e {
+	case FeedbackStatusAcknowledged:
+		return true
+	case FeedbackStatusNew:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FindingDisposition.
 const (
 	FindingDispositionBody      FindingDisposition = "body"
@@ -284,6 +320,24 @@ func (e WorkerInputEffort) Valid() bool {
 	}
 }
 
+// Defines values for ListFeedbackParamsStatus.
+const (
+	ListFeedbackParamsStatusAcknowledged ListFeedbackParamsStatus = "acknowledged"
+	ListFeedbackParamsStatusNew          ListFeedbackParamsStatus = "new"
+)
+
+// Valid indicates whether the value is a known member of the ListFeedbackParamsStatus enum.
+func (e ListFeedbackParamsStatus) Valid() bool {
+	switch e {
+	case ListFeedbackParamsStatusAcknowledged:
+		return true
+	case ListFeedbackParamsStatusNew:
+		return true
+	default:
+		return false
+	}
+}
+
 // ClaudeStatus defines model for ClaudeStatus.
 type ClaudeStatus struct {
 	AuthMethod     *string    `json:"authMethod,omitempty"`
@@ -300,6 +354,31 @@ type Error struct {
 	Error    string    `json:"error"`
 	Problems *[]string `json:"problems,omitempty"`
 }
+
+// Feedback defines model for Feedback.
+type Feedback struct {
+	Author string `json:"author"`
+
+	// Body The review text
+	Body        *string        `json:"body,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	Id          string         `json:"id"`
+	PrNumber    int            `json:"prNumber"`
+	PrTitle     *string        `json:"prTitle,omitempty"`
+	PrUrl       string         `json:"prUrl"`
+	RepoName    string         `json:"repoName"`
+	RepoOwner   string         `json:"repoOwner"`
+	State       FeedbackState  `json:"state"`
+	Status      FeedbackStatus `json:"status"`
+	SubmittedAt *time.Time     `json:"submittedAt,omitempty"`
+	Url         *string        `json:"url,omitempty"`
+}
+
+// FeedbackState defines model for Feedback.State.
+type FeedbackState string
+
+// FeedbackStatus defines model for Feedback.Status.
+type FeedbackStatus string
 
 // Finding defines model for Finding.
 type Finding struct {
@@ -330,6 +409,27 @@ type GhStatus struct {
 	Problems      *[]string  `json:"problems,omitempty"`
 	Scopes        *[]string  `json:"scopes,omitempty"`
 	Version       *string    `json:"version,omitempty"`
+}
+
+// IntakeResult defines model for IntakeResult.
+type IntakeResult struct {
+	Feedback  *JobResult `json:"feedback,omitempty"`
+	RanAt     time.Time  `json:"ranAt"`
+	ReReviews *JobResult `json:"reReviews,omitempty"`
+	Requests  *JobResult `json:"requests,omitempty"`
+}
+
+// JobResult defines model for JobResult.
+type JobResult struct {
+	// Checked Pull requests looked at.
+	Checked int      `json:"checked"`
+	Errors  []string `json:"errors"`
+
+	// Found New requests
+	Found int `json:"found"`
+
+	// Queued IDs of reviews this run queued.
+	Queued []string `json:"queued"`
 }
 
 // Prompt defines model for Prompt.
@@ -446,6 +546,8 @@ type Settings struct {
 		Mode              *SettingsDeliveryMode `json:"mode,omitempty"`
 	} `json:"delivery,omitempty"`
 	Feedback *struct {
+		// Watch List new reviews on the operator's own pull requests. Reads only.
+		Watch    *bool   `json:"watch,omitempty"`
 		WorkerId *string `json:"workerId,omitempty"`
 	} `json:"feedback,omitempty"`
 	Harness *struct {
@@ -460,6 +562,25 @@ type Settings struct {
 	Review *struct {
 		Concurrency *int `json:"concurrency,omitempty"`
 
+		// Intake The review request poller. Off by default; each review it queues spends plan usage.
+		Intake *struct {
+			// DryRun Queue automatic reviews as dry runs. On by default.
+			DryRun  *bool `json:"dryRun,omitempty"`
+			Enabled *bool `json:"enabled,omitempty"`
+
+			// IncludeTeams Also pick up requests made to the operator's teams.
+			IncludeTeams *bool `json:"includeTeams,omitempty"`
+
+			// MaxRequestAgeDays Skip review requests older than this many days (default 7); 0 means no limit.
+			MaxRequestAgeDays *int `json:"maxRequestAgeDays,omitempty"`
+
+			// PollSeconds How often all three watchers run.
+			PollSeconds *int `json:"pollSeconds,omitempty"`
+
+			// Repos When not empty
+			Repos *[]string `json:"repos,omitempty"`
+		} `json:"intake,omitempty"`
+
 		// Paused Blocks every review launch.
 		Paused *bool `json:"paused,omitempty"`
 
@@ -472,8 +593,21 @@ type Settings struct {
 		// Publish Global switch; while false nothing is posted.
 		Publish *bool `json:"publish,omitempty"`
 
+		// ReReview Queue a reviewed pull request again after new commits or a dismissal. Off by default.
+		ReReview *struct {
+			Enabled *bool `json:"enabled,omitempty"`
+
+			// QuietMinutes How long a new head must stay unchanged first.
+			QuietMinutes *int `json:"quietMinutes,omitempty"`
+
+			// WatchDays How long after its last review a pull request is watched.
+			WatchDays *int `json:"watchDays,omitempty"`
+		} `json:"reReview,omitempty"`
+
 		// SilentApprove Post approvals with no text.
-		SilentApprove            *bool   `json:"silentApprove,omitempty"`
+		SilentApprove *bool `json:"silentApprove,omitempty"`
+
+		// SkipApprovedOnNewCommits The re-review watcher skips approved pull requests.
 		SkipApprovedOnNewCommits *bool   `json:"skipApprovedOnNewCommits,omitempty"`
 		WorkerId                 *string `json:"workerId,omitempty"`
 	} `json:"review,omitempty"`
@@ -577,6 +711,15 @@ type Invalid = Error
 // NotFound defines model for NotFound.
 type NotFound = Error
 
+// ListFeedbackParams defines parameters for ListFeedback.
+type ListFeedbackParams struct {
+	Status *ListFeedbackParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int                      `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListFeedbackParamsStatus defines parameters for ListFeedback.
+type ListFeedbackParamsStatus string
+
 // OverridePromptJSONBody defines parameters for OverridePrompt.
 type OverridePromptJSONBody struct {
 	Body string `json:"body"`
@@ -627,6 +770,18 @@ type UpdateWorkerJSONRequestBody = WorkerInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListFeedback Reviews other people left on the operator's own pull requests
+	// (GET /feedback)
+	ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams)
+	// AcknowledgeFeedback Mark feedback as seen, removing it from needs attention
+	// (POST /feedback/{feedbackId}/acknowledge)
+	AcknowledgeFeedback(w http.ResponseWriter, r *http.Request, feedbackId string)
+	// GetIntake The most recent run of the review intake watchers
+	// (GET /intake)
+	GetIntake(w http.ResponseWriter, r *http.Request)
+	// RunIntake Run every switched-on intake watcher now
+	// (POST /intake/run)
+	RunIntake(w http.ResponseWriter, r *http.Request)
 
 	// (GET /prompts)
 	ListPrompts(w http.ResponseWriter, r *http.Request)
@@ -697,6 +852,106 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListFeedback operation middleware
+func (siw *ServerInterfaceWrapper) ListFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFeedbackParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFeedback(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcknowledgeFeedback operation middleware
+func (siw *ServerInterfaceWrapper) AcknowledgeFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feedbackId" -------------
+	var feedbackId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feedbackId", r.PathValue("feedbackId"), &feedbackId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feedbackId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcknowledgeFeedback(w, r, feedbackId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIntake operation middleware
+func (siw *ServerInterfaceWrapper) GetIntake(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIntake(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunIntake operation middleware
+func (siw *ServerInterfaceWrapper) RunIntake(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunIntake(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListPrompts operation middleware
 func (siw *ServerInterfaceWrapper) ListPrompts(w http.ResponseWriter, r *http.Request) {
@@ -1301,6 +1556,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/resume", wrapper.ResumeReview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/prioritize", wrapper.PrioritizeReview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reviews/{reviewId}/rerun", wrapper.RerunReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/intake", wrapper.GetIntake)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/intake/run", wrapper.RunIntake)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/feedback", wrapper.ListFeedback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/feedback/{feedbackId}/acknowledge", wrapper.AcknowledgeFeedback)
 
 	return m
 }

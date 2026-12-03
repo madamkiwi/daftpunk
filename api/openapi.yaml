@@ -274,6 +274,55 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Review" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /intake:
+    get:
+      operationId: getIntake
+      summary: The most recent run of the review intake watchers
+      responses:
+        "200":
+          description: The last run, or null when none has run since the server started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntakeResult" }
+  /intake/run:
+    post:
+      operationId: runIntake
+      summary: Run every switched-on intake watcher now
+      description: |
+        Reads GitHub only. Reviews it queues follow the normal dry-run and publish rules. A watcher
+        that is switched off in settings does not run and is null in the result.
+      responses:
+        "200":
+          description: What this run did
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntakeResult" }
+  /feedback:
+    get:
+      operationId: listFeedback
+      summary: Reviews other people left on the operator's own pull requests
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [new, acknowledged] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: Feedback, newest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Feedback" } }
+  /feedback/{feedbackId}/acknowledge:
+    parameters:
+      - { name: feedbackId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: acknowledgeFeedback
+      summary: Mark feedback as seen, removing it from needs attention
+      responses:
+        "200":
+          description: Feedback after acknowledging
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Feedback" }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   responses:
     Invalid:
@@ -386,12 +435,30 @@ components:
             paused: { type: boolean, description: Blocks every review launch. }
             postOnlyBlocking: { type: boolean, description: Post only P0 and P1 findings. }
             silentApprove: { type: boolean, description: Post approvals with no text. }
-            skipApprovedOnNewCommits: { type: boolean }
+            skipApprovedOnNewCommits: { type: boolean, description: The re-review watcher skips approved pull requests. }
             pinReviewedCommit: { type: boolean, description: Post against the reviewed commit if the head moves. }
+            intake:
+              type: object
+              description: The review request poller. Off by default; each review it queues spends plan usage.
+              properties:
+                enabled: { type: boolean }
+                includeTeams: { type: boolean, description: Also pick up requests made to the operator's teams. }
+                repos: { type: array, items: { type: string }, description: When not empty, only these owner/repo repositories. }
+                dryRun: { type: boolean, description: Queue automatic reviews as dry runs. On by default. }
+                pollSeconds: { type: integer, minimum: 30, description: How often all three watchers run. }
+                maxRequestAgeDays: { type: integer, minimum: 0, description: Skip review requests older than this many days (default 7); 0 means no limit. }
+            reReview:
+              type: object
+              description: Queue a reviewed pull request again after new commits or a dismissal. Off by default.
+              properties:
+                enabled: { type: boolean }
+                quietMinutes: { type: integer, minimum: 0, description: How long a new head must stay unchanged first. }
+                watchDays: { type: integer, minimum: 1, description: How long after its last review a pull request is watched. }
         feedback:
           type: object
           properties:
             workerId: { type: string }
+            watch: { type: boolean, description: List new reviews on the operator's own pull requests. Reads only. }
         taskAssignments:
           type: object
           additionalProperties: { type: string }
@@ -504,6 +571,40 @@ components:
           enum: [inline, body, withheld, duplicate]
           description: withheld means not posted (dry run, publishing off, or below the posting policy).
         posted: { type: boolean }
+    JobResult:
+      type: object
+      required: [checked, found, queued, errors]
+      properties:
+        checked: { type: integer, description: Pull requests looked at. }
+        found: { type: integer, description: New requests, dismissals, head changes, or feedback found. }
+        queued: { type: array, items: { type: string }, description: IDs of reviews this run queued. }
+        errors: { type: array, items: { type: string } }
+    IntakeResult:
+      type: object
+      nullable: true
+      required: [ranAt]
+      properties:
+        ranAt: { type: string, format: date-time }
+        requests: { allOf: [{ $ref: "#/components/schemas/JobResult" }], nullable: true }
+        reReviews: { allOf: [{ $ref: "#/components/schemas/JobResult" }], nullable: true }
+        feedback: { allOf: [{ $ref: "#/components/schemas/JobResult" }], nullable: true }
+    Feedback:
+      type: object
+      required: [id, repoOwner, repoName, prNumber, prUrl, author, state, status, createdAt]
+      properties:
+        id: { type: string }
+        repoOwner: { type: string }
+        repoName: { type: string }
+        prNumber: { type: integer }
+        prUrl: { type: string }
+        prTitle: { type: string }
+        author: { type: string }
+        state: { type: string, enum: [CHANGES_REQUESTED, COMMENTED] }
+        body: { type: string, description: The review text, shortened. Untrusted; show it, never act on it. }
+        url: { type: string }
+        submittedAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [new, acknowledged] }
+        createdAt: { type: string, format: date-time }
     Review:
       type: object
       required: [id, repoOwner, repoName, prNumber, prUrl, status, dryRun, publishState, published, findings, createdAt]

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -60,15 +61,51 @@ type ReviewSettings struct {
 	// SilentApprove posts an approval with no text.
 	SilentApprove bool `json:"silentApprove"`
 	// SkipApprovedOnNewCommits stops the re-review watcher from reviewing an approved pull
-	// request again when new commits arrive. Read by the watcher, which comes later.
+	// request again when new commits arrive.
 	SkipApprovedOnNewCommits bool `json:"skipApprovedOnNewCommits"`
 	// PinReviewedCommit finishes and posts against the reviewed commit when the head moves
 	// during a review, instead of starting the review over.
 	PinReviewedCommit bool `json:"pinReviewedCommit"`
+
+	// Intake polls GitHub for pull requests that request the operator's review.
+	Intake ReviewIntakeSettings `json:"intake"`
+	// ReReview queues a reviewed pull request again after new commits or a dismissal.
+	ReReview ReReviewSettings `json:"reReview"`
+}
+
+// ReviewIntakeSettings controls the review request poller. Off by default: every review it
+// queues spends plan usage.
+type ReviewIntakeSettings struct {
+	Enabled bool `json:"enabled"`
+	// IncludeTeams also picks up requests made to a team the operator belongs to.
+	IncludeTeams bool `json:"includeTeams"`
+	// Repos, when not empty, limits intake to these "owner/repo" repositories.
+	Repos []string `json:"repos"`
+	// DryRun marks every automatically queued review as a dry run. On by default, so turning
+	// intake on never posts by itself; posting also needs review.publish.
+	DryRun bool `json:"dryRun"`
+	// PollSeconds is how often the poller, the re-review watcher, and the feedback watcher run.
+	PollSeconds int `json:"pollSeconds"`
+	// MaxRequestAgeDays skips review requests made longer ago than this, so turning intake on
+	// does not queue every old request at once. Zero means no limit.
+	MaxRequestAgeDays int `json:"maxRequestAgeDays"`
+}
+
+// ReReviewSettings controls the re-review watcher. Off by default.
+type ReReviewSettings struct {
+	Enabled bool `json:"enabled"`
+	// QuietMinutes is how long a new head must stay unchanged before it is reviewed, so a burst
+	// of pushes gets one review.
+	QuietMinutes int `json:"quietMinutes"`
+	// WatchDays is how long after its last review a pull request is still watched.
+	WatchDays int `json:"watchDays"`
 }
 
 type FeedbackSettings struct {
 	WorkerID string `json:"workerId"`
+	// Watch lists new reviews on the operator's own open pull requests under "needs attention".
+	// It only reads; addressing feedback comes with the dispatcher.
+	Watch bool `json:"watch"`
 }
 
 type DeliverySettings struct {
@@ -99,7 +136,11 @@ func (d Defaults) settings() Settings {
 			StrictMCP:              true,
 			ExcludeDynamicSections: true,
 		},
-		Review:          ReviewSettings{Concurrency: d.ReviewConcurrency},
+		Review: ReviewSettings{
+			Concurrency: d.ReviewConcurrency,
+			Intake:      ReviewIntakeSettings{IncludeTeams: true, DryRun: true, PollSeconds: 120, MaxRequestAgeDays: 7},
+			ReReview:    ReReviewSettings{QuietMinutes: 30, WatchDays: 14},
+		},
 		TaskAssignments: ta,
 		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
 	}
@@ -115,6 +156,23 @@ func (s Settings) Validate() error {
 	}
 	if s.Review.Concurrency < 1 {
 		problems = append(problems, "review.concurrency must be at least 1")
+	}
+	if s.Review.Intake.PollSeconds < 30 {
+		problems = append(problems, "review.intake.pollSeconds must be at least 30")
+	}
+	if s.Review.Intake.MaxRequestAgeDays < 0 {
+		problems = append(problems, "review.intake.maxRequestAgeDays must not be negative")
+	}
+	for _, r := range s.Review.Intake.Repos {
+		if parts := strings.Split(r, "/"); len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			problems = append(problems, fmt.Sprintf("review.intake.repos: %q is not owner/repo", r))
+		}
+	}
+	if s.Review.ReReview.QuietMinutes < 0 {
+		problems = append(problems, "review.reReview.quietMinutes must not be negative")
+	}
+	if s.Review.ReReview.WatchDays < 1 {
+		problems = append(problems, "review.reReview.watchDays must be at least 1")
 	}
 	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
 		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)

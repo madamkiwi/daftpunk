@@ -11,17 +11,15 @@ Read the rules for a stage before building it, and turn each one into a test in 
 
 ### R1. A submission GitHub rejects is not reviewed again
 
-**Today:** when GitHub rejects a review submission (a 4xx response such as 422), daftpunk marks
-the publish state `rejected` and fails the attempt. The normal retry schedule then runs the
-entire review again, Claude Code included, up to three more times
-(`internal/review/service.go`, the `ghcli.Rejected` branch of `publish`).
+**Status:** done. A rejected submission now marks the review `needs_attention` with GitHub's
+message and keeps its findings; nothing is retried automatically, and the operator can rerun it
+(`TestRejectedSubmissionWaitsForOperator`).
 
-**Problem:** a rejection is deterministic. Repeating the same request cannot succeed, and each
-retry spends a full paid Claude Code run first.
+**Problem it fixed:** a rejection is deterministic, but the normal retry schedule ran the entire
+review again, Claude Code included, up to three more times before failing.
 
-**Rule:** after a rejection, stop: mark the review `needs_attention` with GitHub's message, and let
-the operator choose to rerun. If a retry is ever wanted, retry only the post from the stored
-findings, never the Claude Code run.
+**Rule:** after a rejection, stop and let the operator decide. If a retry is ever wanted, retry
+only the post from the stored findings, never the Claude Code run.
 
 ## Tickets and the dispatcher
 
