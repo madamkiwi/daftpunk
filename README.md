@@ -30,6 +30,8 @@ Stages 1 to 4 of 9 are built:
    - A failed attempt is retried after 30 seconds, 2 minutes, and 10 minutes. A post whose
      outcome is unknown is never repeated; the review is marked as needing your attention.
 
+Before building a later stage, read its section in `docs/design-rules.md`.
+
 Reviews are queued by hand for now. Picking up review requests automatically, and the session
 collector (stage 5), come next.
 
@@ -104,6 +106,7 @@ tools, so try a dry-run review against a real pull request after changing anythi
 |---|---|
 | `api/openapi.yaml` | The REST contract. The Go handlers are generated from it. |
 | `cmd/daftpunk` | The server's entry point. |
+| `docs/design-rules.md` | Rules for the stages not built yet, learned from bugs in a similar system. |
 | `internal/` | The server's packages: startup, settings, prompts, harness, runs, review, and so on. |
 | `migrations/` | Plain SQL schema files, applied in timestamp order. |
 | `scripts/` | The configuration loader, the development runner, and the test runner. |
