@@ -15,10 +15,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/madamkiwi/daftpunk/internal/activity"
 	"github.com/madamkiwi/daftpunk/internal/config"
 	"github.com/madamkiwi/daftpunk/internal/db"
 	"github.com/madamkiwi/daftpunk/internal/ghcli"
@@ -58,9 +61,13 @@ type App struct {
 	GhCli    *ghcli.Client
 	Reviews  *review.Service
 	Sessions *sessions.Service
+	Activity *activity.Hub
 	Gh       toolcheck.GhStatus
 	Claude   toolcheck.ClaudeStatus
 	Log      *slog.Logger
+
+	stopBackground context.CancelFunc
+	background     sync.WaitGroup
 }
 
 // Recoverer is a startup recovery step. Later stages add workflow and review recovery here.
@@ -209,6 +216,9 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 			ServerDir: serverDir},
 	})
 
+	// Live update stream. It starts with the other background work in StartBackground.
+	a.Activity = &activity.Hub{Pool: a.Pool, Log: log}
+
 	// Session collector. It starts only when the caller calls a.Sessions.Start.
 	a.Sessions = &sessions.Service{Pool: a.Pool, Collector: &sessions.Collector{
 		Pool: a.Pool, Dir: cfg.ClaudeProjectsDir, GitBin: cfg.GitBin, Log: log}}
@@ -217,7 +227,38 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	return a, nil
 }
 
+// StartBackground starts everything that runs on its own: the review queue and intake, the
+// session collector, the activity stream, and a progress pulse that tells browsers to refresh
+// live runs every two seconds while any run is attached.
+func (a *App) StartBackground(ctx context.Context) {
+	bctx, cancel := context.WithCancel(ctx)
+	a.stopBackground = cancel
+	a.Reviews.Start(bctx)
+	a.Sessions.Start(bctx)
+	a.Activity.Start(bctx, &a.background)
+	a.background.Add(1)
+	go func() {
+		defer a.background.Done()
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-bctx.Done():
+				return
+			case <-t.C:
+				if len(a.Tracker.List()) > 0 {
+					a.Activity.Publish("runs")
+				}
+			}
+		}
+	}()
+}
+
 func (a *App) Close() {
+	if a.stopBackground != nil {
+		a.stopBackground()
+	}
+	a.background.Wait()
 	if a.Sessions != nil {
 		a.Sessions.Stop()
 	}

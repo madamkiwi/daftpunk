@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* Dark, glassy, operational. Near-black green background, one bright green accent, translucent
+   panels with thin light borders, dense small text, monospace for references and commits. */
+@theme {
+  --color-ink: #040a07;
+  --color-ink-2: #08130d;
+  --color-accent: #3ef08f;
+  --color-accent-dim: #1f7a4a;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(62, 240, 143, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(62, 240, 143, 0.05), transparent 60%),
+    var(--color-ink);
+  color: rgb(226 232 228);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-lg border border-white/10 bg-white/[0.035] backdrop-blur-md;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[12px]
+      text-white/85 transition hover:border-white/30 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-accent {
+    @apply border-accent/50 bg-accent/15 text-accent hover:border-accent hover:bg-accent/25;
+  }
+  .label {
+    @apply text-[11px] font-medium uppercase tracking-wider text-white/40;
+  }
+  .ref {
+    @apply font-mono text-[12px] text-white/60 hover:text-accent;
+  }
+}

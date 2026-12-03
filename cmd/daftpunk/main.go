@@ -42,8 +42,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer app.Close()
-	app.Reviews.Start(ctx)
-	app.Sessions.Start(ctx)
+	app.StartBackground(ctx)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

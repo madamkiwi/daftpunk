@@ -405,6 +405,31 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CollectorPass" }
+  /events:
+    get:
+      operationId: streamEvents
+      summary: Live update stream (server-sent events)
+      description: |
+        One connection per browser. Each event is named "topics" and its data is a comma-separated
+        list of topic names (feedback, reviews, runs, sessions, settings) whose data changed. Events
+        never carry data and there is no replay; on reconnect, refetch what is shown. A comment line
+        is sent every 25 seconds to keep the connection open.
+      responses:
+        "200":
+          description: An open event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /overview:
+    get:
+      operationId: getOverview
+      summary: The global tray, the same on every page
+      responses:
+        "200":
+          description: Capacity, plan usage, and what is in flight, waiting, or needs attention
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
 components:
   responses:
     Invalid:
@@ -653,6 +678,109 @@ components:
           enum: [inline, body, withheld, duplicate]
           description: withheld means not posted (dry run, publishing off, or below the posting policy).
         posted: { type: boolean }
+    OverviewReview:
+      type: object
+      required: [id, repoOwner, repoName, prNumber, prUrl, prTitle, status, dryRun, error, createdAt]
+      properties:
+        id: { type: string }
+        repoOwner: { type: string }
+        repoName: { type: string }
+        prNumber: { type: integer }
+        prUrl: { type: string }
+        prTitle: { type: string }
+        status: { type: string }
+        dryRun: { type: boolean }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+    OverviewRun:
+      type: object
+      required: [id, kind, subject, status, attached, quiet, toolCalls, messages]
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        subject: { type: string }
+        status: { type: string }
+        startedAt: { type: string, format: date-time, nullable: true }
+        attached: { type: boolean }
+        quiet: { type: boolean, description: No output for two minutes. Quiet is not hung. }
+        lastOutputAt: { type: string, format: date-time, nullable: true }
+        toolCalls: { type: integer }
+        messages: { type: integer }
+    OverviewFeedback:
+      type: object
+      required: [id, repoOwner, repoName, prNumber, prUrl, prTitle, author, state, url]
+      properties:
+        id: { type: string }
+        repoOwner: { type: string }
+        repoName: { type: string }
+        prNumber: { type: integer }
+        prUrl: { type: string }
+        prTitle: { type: string }
+        author: { type: string }
+        state: { type: string }
+        url: { type: string }
+        submittedAt: { type: string, format: date-time, nullable: true }
+    OverviewItem:
+      type: object
+      required: [id, title, url]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        url: { type: string }
+    UsageWindow:
+      type: object
+      properties:
+        name: { type: string }
+        utilization: { type: number, format: double }
+        resetsAt: { type: string, format: date-time, nullable: true }
+    PlanUsage:
+      type: object
+      required: [open, reason, windows]
+      properties:
+        open: { type: boolean, description: False while new runs wait for the plan limit or overage guard. }
+        reason: { type: string }
+        reopensAt: { type: string, format: date-time, nullable: true }
+        windows: { type: array, items: { $ref: "#/components/schemas/UsageWindow" } }
+        usingOverage: { type: boolean }
+        thresholdPercent: { type: integer }
+        allowOverage: { type: boolean }
+        observedAt: { type: string, format: date-time, nullable: true }
+    Overview:
+      type: object
+      required: [capacity, usage, inFlight, waiting, needsAttention]
+      properties:
+        capacity:
+          type: object
+          required: [harnessInUse, harnessMax, reviewsRunning, reviewConcurrency, reviewsPaused]
+          properties:
+            harnessInUse: { type: integer }
+            harnessMax: { type: integer }
+            reviewsRunning: { type: integer }
+            reviewConcurrency: { type: integer }
+            reviewsPaused: { type: boolean }
+        usage: { $ref: "#/components/schemas/PlanUsage" }
+        inFlight:
+          type: object
+          required: [runs, reviews, tickets, phases]
+          properties:
+            runs: { type: array, items: { $ref: "#/components/schemas/OverviewRun" } }
+            reviews: { type: array, items: { $ref: "#/components/schemas/OverviewReview" } }
+            tickets: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
+            phases: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
+        waiting:
+          type: object
+          required: [reviews]
+          properties:
+            reviews: { type: array, items: { $ref: "#/components/schemas/OverviewReview" } }
+        needsAttention:
+          type: object
+          required: [reviews, feedback, tickets, phases, gates]
+          properties:
+            reviews: { type: array, items: { $ref: "#/components/schemas/OverviewReview" } }
+            feedback: { type: array, items: { $ref: "#/components/schemas/OverviewFeedback" } }
+            tickets: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
+            phases: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
+            gates: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
     SessionLink:
       type: object
       required: [repoOwner, repoName, number, kind, source, inferred, url]
