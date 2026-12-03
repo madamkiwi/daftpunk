@@ -43,6 +43,7 @@ func run(log *slog.Logger) error {
 	}
 	defer app.Close()
 	app.Reviews.Start(ctx)
+	app.Sessions.Start(ctx)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

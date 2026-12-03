@@ -28,6 +28,7 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/prompts"
 	"github.com/madamkiwi/daftpunk/internal/review"
 	"github.com/madamkiwi/daftpunk/internal/runs"
+	"github.com/madamkiwi/daftpunk/internal/sessions"
 	"github.com/madamkiwi/daftpunk/internal/settings"
 	"github.com/madamkiwi/daftpunk/internal/toolcheck"
 )
@@ -56,6 +57,7 @@ type App struct {
 	Harness  harness.Harness
 	GhCli    *ghcli.Client
 	Reviews  *review.Service
+	Sessions *sessions.Service
 	Gh       toolcheck.GhStatus
 	Claude   toolcheck.ClaudeStatus
 	Log      *slog.Logger
@@ -207,11 +209,18 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 			ServerDir: serverDir},
 	})
 
+	// Session collector. It starts only when the caller calls a.Sessions.Start.
+	a.Sessions = &sessions.Service{Pool: a.Pool, Collector: &sessions.Collector{
+		Pool: a.Pool, Dir: cfg.ClaudeProjectsDir, GitBin: cfg.GitBin, Log: log}}
+
 	ok = true
 	return a, nil
 }
 
 func (a *App) Close() {
+	if a.Sessions != nil {
+		a.Sessions.Stop()
+	}
 	if a.Reviews != nil {
 		a.Reviews.Stop()
 	}

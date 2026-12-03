@@ -323,6 +323,88 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Feedback" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /sessions:
+    get:
+      operationId: listSessions
+      summary: Claude Code sessions indexed from transcripts, most recently active first
+      description: |
+        Built by a read-only collector that runs every ten seconds. Recent activity in a session is
+        not evidence that work is live. Subagent sessions are left out unless subagents is true or
+        origin is subagent.
+      parameters:
+        - { name: origin, in: query, required: false, schema: { type: string, enum: [interactive, automation, dispatched, subagent] } }
+        - { name: repo, in: query, required: false, schema: { type: string }, description: owner/repo }
+        - { name: linked, in: query, required: false, schema: { type: string }, description: Only sessions linked to this pull request or issue (address or owner/repo#number). }
+        - { name: q, in: query, required: false, schema: { type: string }, description: Matched against title, branch, and folder. }
+        - { name: subagents, in: query, required: false, schema: { type: boolean } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: Sessions
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /sessions/{sessionId}:
+    parameters:
+      - { name: sessionId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSession
+      responses:
+        "200":
+          description: The session with its prompts and subagent sessions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /sessions/{sessionId}/links:
+    parameters:
+      - { name: sessionId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: addSessionLink
+      summary: Link a session to a pull request or issue yourself
+      description: The link is marked as made by the operator, not inferred, and replaces an inferred link to the same target.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { type: string, description: A pull request or issue address, or owner/repo#number. }
+      responses:
+        "200":
+          description: The session after linking
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: removeSessionLink
+      summary: Remove a link you made
+      description: Inferred and daftpunk links cannot be removed; the collector would find them again.
+      parameters:
+        - { name: target, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The session after unlinking
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionDetail" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /collector:
+    get:
+      operationId: getCollector
+      summary: The most recent pass of the session collector
+      responses:
+        "200":
+          description: The last pass, or null before the first one
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectorPass" }
 components:
   responses:
     Invalid:
@@ -571,6 +653,75 @@ components:
           enum: [inline, body, withheld, duplicate]
           description: withheld means not posted (dry run, publishing off, or below the posting policy).
         posted: { type: boolean }
+    SessionLink:
+      type: object
+      required: [repoOwner, repoName, number, kind, source, inferred, url]
+      properties:
+        repoOwner: { type: string }
+        repoName: { type: string }
+        number: { type: integer }
+        kind: { type: string, enum: [pull_request, issue, reference] }
+        source: { type: string, enum: [prompt, branch, pr_link, daftpunk, operator] }
+        inferred: { type: boolean, description: False for links made by daftpunk or the operator. }
+        url: { type: string }
+        createdAt: { type: string, format: date-time }
+    Session:
+      type: object
+      required: [id, origin, transcriptPath, prompts, messages, toolCalls, usage, links]
+      properties:
+        id: { type: string, description: The Claude Code session ID, or parent ID and agent ID joined by a colon for a subagent. }
+        parentId: { type: string }
+        origin: { type: string, enum: [interactive, automation, dispatched, subagent] }
+        transcriptPath: { type: string }
+        cwd: { type: string }
+        repoOwner: { type: string }
+        repoName: { type: string }
+        branch: { type: string }
+        model: { type: string }
+        entrypoint: { type: string }
+        version: { type: string }
+        title: { type: string }
+        startedAt: { type: string, format: date-time, nullable: true }
+        lastActivityAt: { type: string, format: date-time, nullable: true }
+        prompts: { type: integer }
+        messages: { type: integer }
+        toolCalls: { type: integer }
+        usage:
+          type: object
+          properties:
+            input: { type: integer, format: int64 }
+            output: { type: integer, format: int64 }
+            cacheRead: { type: integer, format: int64 }
+            cacheWrite: { type: integer, format: int64 }
+        runId: { type: string, nullable: true }
+        subagents: { type: integer }
+        links: { type: array, items: { $ref: "#/components/schemas/SessionLink" } }
+    SessionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Session"
+        - type: object
+          required: [promptList, subagentList]
+          properties:
+            promptList:
+              type: array
+              items:
+                type: object
+                properties:
+                  position: { type: integer }
+                  text: { type: string }
+                  sentAt: { type: string, format: date-time, nullable: true }
+            subagentList: { type: array, items: { $ref: "#/components/schemas/Session" } }
+    CollectorPass:
+      type: object
+      nullable: true
+      properties:
+        at: { type: string, format: date-time }
+        files: { type: integer }
+        read: { type: integer, description: Files with new lines this pass. }
+        bytes: { type: integer, format: int64 }
+        sessions: { type: integer }
+        duration: { type: string }
+        errors: { type: array, items: { type: string } }
     JobResult:
       type: object
       required: [checked, found, queued, errors]
