@@ -13,6 +13,7 @@ case "${1:-} ${2:-}" in
   "remote get-url")
     if [[ -n "${FAKE_GIT_REMOTE:-}" ]]; then echo "$FAKE_GIT_REMOTE"; exit 0; fi
     echo "error: No such remote 'origin'" >&2; exit 2 ;;
+  "clone "*) mkdir -p "${@: -1}/.git"; exit 0 ;;
   "fetch "*) exit 0 ;;
   "cat-file "*) exit 0 ;;
   "worktree add")

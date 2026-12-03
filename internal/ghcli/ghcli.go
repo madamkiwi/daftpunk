@@ -129,15 +129,21 @@ type PR struct {
 	} `json:"author"`
 }
 
+const prViewJQ = `{number, title, state: (if .merged then "MERGED" elif .state == "open" then "OPEN" else "CLOSED" end), ` +
+	`isDraft: .draft, headRefOid: .head.sha, headRefName: .head.ref, baseRefName: .base.ref, url: .html_url, ` +
+	`author: {login: .user.login}}`
+
 func (c *Client) PRView(ctx context.Context, ref PRRef) (PR, error) {
-	out, err := c.run(ctx, "pr", "view", ref.URL(), "--json",
-		"number,title,state,isDraft,headRefOid,headRefName,baseRefName,url,author")
+	// The REST endpoint is used instead of `gh pr view --json`, because older gh releases (2.16, for
+	// example) do not offer the headRefOid field there. The jq filter reshapes the answer into the
+	// field names gh pr view uses, so the PR type stays the same.
+	out, err := c.run(ctx, "api", fmt.Sprintf("repos/%s/%s/pulls/%d", ref.Owner, ref.Repo, ref.Number), "--jq", prViewJQ)
 	if err != nil {
 		return PR{}, err
 	}
 	var pr PR
 	if err := json.Unmarshal(out, &pr); err != nil {
-		return PR{}, fmt.Errorf("decode gh pr view: %w", err)
+		return PR{}, fmt.Errorf("decode pull request: %w", err)
 	}
 	return pr, nil
 }

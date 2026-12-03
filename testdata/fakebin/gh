@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fake gh for tests. It never contacts GitHub. State lives in $FAKE_GH_DIR:
-#   pr.json             answer to `gh pr view` (pr.N.json, when present, answers the Nth call)
+#   pr.json             answer to the pull request lookup, `gh api repos/O/R/pulls/N --jq ...`,
+#                       already in its reshaped form (pr.N.json, when present, answers the Nth call)
 #   diff.patch          answer to `gh pr diff`
 #   calls.log           every invocation is appended here, one line each
 #   posted-N.json       the payload of the Nth POST
@@ -21,12 +22,11 @@ count() { # name -> increments and prints a per-name counter
 
 case "${1:-} ${2:-}" in
   "--version "*) echo "gh version 2.60.0 (fake)"; exit 0 ;;
-  "pr view")
+  "api repos/"*/pulls/[0-9]*)
     n="$(count prview)"
     if [[ -f "$dir/pr.$n.json" ]]; then cat "$dir/pr.$n.json"; else cat "$dir/pr.json"; fi
     exit 0 ;;
   "pr diff") cat "$dir/diff.patch"; exit 0 ;;
-  "repo clone") mkdir -p "$4/.git"; exit 0 ;;
   "api user") echo "${FAKE_GH_LOGIN:-operator}"; exit 0 ;;
   "api --paginate")
     if [[ "${FAKE_GH_FAIL_DISCUSSION:-0}" == "1" ]]; then echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi
