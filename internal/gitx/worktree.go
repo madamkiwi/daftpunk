@@ -47,14 +47,41 @@ type Worktree struct {
 	Source string // repository the worktree was cut from
 }
 
+func httpsURL(owner, repo string) string {
+	return fmt.Sprintf("https://github.com/%s/%s.git", owner, repo)
+}
+
 func (m *Manager) git(ctx context.Context, dir string, args ...string) (string, error) {
+	return m.runGit(ctx, dir, nil, args...)
+}
+
+// gitNetwork runs a git command that talks to GitHub. Credentials come only from gh: the
+// operator's other credential helpers are cleared for this one command, through environment
+// configuration, so nothing is written to any git config file.
+func (m *Manager) gitNetwork(ctx context.Context, dir string, args ...string) (string, error) {
+	gh := m.GhBin
+	if gh == "" {
+		gh = "gh"
+	}
+	env := []string{
+		"GIT_CONFIG_COUNT=2",
+		"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=",
+		"GIT_CONFIG_KEY_1=credential.helper", "GIT_CONFIG_VALUE_1=!" + gh + " auth git-credential",
+	}
+	return m.runGit(ctx, dir, env, args...)
+}
+
+func (m *Manager) runGit(ctx context.Context, dir string, extraEnv []string, args ...string) (string, error) {
 	bin := m.GitBin
 	if bin == "" {
 		bin = "git"
 	}
-	full := append([]string{"-C", dir}, args...)
+	full := args
+	if dir != "" {
+		full = append([]string{"-C", dir}, args...)
+	}
 	cmd := exec.CommandContext(ctx, bin, full...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), extraEnv...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -86,14 +113,10 @@ func (m *Manager) Source(ctx context.Context, owner, repo string) (string, error
 	if err := os.MkdirAll(filepath.Dir(clone), 0o755); err != nil {
 		return "", err
 	}
-	gh := m.GhBin
-	if gh == "" {
-		gh = "gh"
-	}
-	cmd := exec.CommandContext(ctx, gh, "repo", "clone", owner+"/"+repo, clone, "--", "--filter=blob:none", "--no-checkout")
-	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("clone %s/%s: %v: %s", owner, repo, err, strings.TrimSpace(string(out)))
+	// Clone over HTTPS with gh's own sign-in as the credential source, so a managed clone never
+	// depends on the operator's SSH keys or on gh's git protocol setting.
+	if _, err := m.gitNetwork(ctx, "", "clone", "--filter=blob:none", "--no-checkout", httpsURL(owner, repo), clone); err != nil {
+		return "", fmt.Errorf("clone %s/%s: %w", owner, repo, err)
 	}
 	return clone, nil
 }
@@ -113,11 +136,13 @@ func (m *Manager) AddDetached(ctx context.Context, owner, repo string, prNumber 
 		return nil, err
 	}
 	// Fetch the pull request ref; if the commit is still missing (head moved), fetch it directly.
-	if _, err := m.git(ctx, src, "fetch", "--no-tags", "origin", fmt.Sprintf("refs/pull/%d/head", prNumber)); err != nil {
+	// Fetches name the HTTPS address rather than origin, for the same reason as the clone: the
+	// operator's checkout may have an SSH origin that this process cannot use.
+	if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", httpsURL(owner, repo), fmt.Sprintf("refs/pull/%d/head", prNumber)); err != nil {
 		return nil, err
 	}
 	if _, err := m.git(ctx, src, "cat-file", "-e", commit+"^{commit}"); err != nil {
-		if _, err := m.git(ctx, src, "fetch", "--no-tags", "origin", commit); err != nil {
+		if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", httpsURL(owner, repo), commit); err != nil {
 			return nil, err
 		}
 	}
