@@ -162,3 +162,36 @@ func (m *Manager) FetchBase(ctx context.Context, path, owner, repo, base string)
 	}
 	return m.git(ctx, path, "rev-parse", "FETCH_HEAD^{commit}")
 }
+
+// AddDetachedBase creates a detached, read-only workspace at a freshly fetched base branch, for
+// the planner. It returns the worktree and the commit it is on.
+func (m *Manager) AddDetachedBase(ctx context.Context, owner, repo, base, prefix, purpose string) (*Worktree, string, error) {
+	src, err := m.Source(ctx, owner, repo)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := m.gitNetwork(ctx, src, "fetch", "--no-tags", m.remote(owner, repo), "refs/heads/"+base); err != nil {
+		return nil, "", fmt.Errorf("fetch %s: %w", base, err)
+	}
+	commit, err := m.git(ctx, src, "rev-parse", "FETCH_HEAD^{commit}")
+	if err != nil {
+		return nil, "", err
+	}
+	parent := filepath.Join(m.CodeRoot, repo+"-worktrees")
+	path := filepath.Join(parent, prefix+"-"+randomSuffix())
+	if err := m.guard(path); err != nil {
+		return nil, "", err
+	}
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return nil, "", err
+	}
+	owned, _ := json.MarshalIndent(Owned{Owner: "daftpunk", Purpose: purpose, Source: src, Commit: commit, CreatedAt: time.Now().UTC()}, "", "  ")
+	if err := os.WriteFile(path+ownerSuffix, owned, 0o644); err != nil {
+		return nil, "", err
+	}
+	if _, err := m.git(ctx, src, "worktree", "add", "--detach", path, commit); err != nil {
+		_ = os.Remove(path + ownerSuffix)
+		return nil, "", err
+	}
+	return &Worktree{Path: path, Source: src}, commit, nil
+}

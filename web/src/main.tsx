@@ -13,6 +13,7 @@ import { TicketsPage } from "./pages/Tickets";
 import { TicketDetailPage } from "./pages/TicketDetail";
 import { SettingsPage } from "./pages/Settings";
 import { WorkflowsPage } from "./pages/Workflows";
+import { CommandCenterPage } from "./pages/CommandCenter";
 
 // Data only refetches when the event stream says it changed, or when a page mounts.
 const queryClient = new QueryClient({
@@ -40,7 +41,7 @@ const router = createHashRouter([
       { index: true, element: <Navigate to="/reviews" replace /> },
       { path: "reviews", element: <ReviewsPage /> },
       { path: "reviews/:id", element: <ReviewDetailPage /> },
-      { path: "command-center", element: <LaterPage title="Command center" stage="9" /> },
+      { path: "command-center", element: <CommandCenterPage /> },
       { path: "tickets", element: <TicketsPage /> },
       { path: "tickets/:id", element: <TicketDetailPage /> },
       { path: "workflows", element: <WorkflowsPage /> },

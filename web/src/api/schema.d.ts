@@ -426,7 +426,7 @@ export interface paths {
         /**
          * Live update stream (server-sent events)
          * @description One connection per browser. Each event is named "topics" and its data is a comma-separated
-         *     list of topic names (feedback, reviews, runs, sessions, settings, tickets) whose data changed. Events
+         *     list of topic names (feedback, planner, reviews, runs, sessions, settings, tickets) whose data changed. Events
          *     never carry data and there is no replay; on reconnect, refetch what is shown. A comment line
          *     is sent every 25 seconds to keep the connection open.
          *
@@ -946,6 +946,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/planner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** The project's planning conversation, with the planner's runs and their actions returned separately */
+        get: operations["getPlanner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/planner/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the planner a message; it answers in the background, one turn at a time */
+        post: operations["sendPlannerMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1438,6 +1476,53 @@ export interface components {
             /** @enum {string} */
             priority?: "P0" | "P1" | "P2" | "P3";
             type?: string;
+        };
+        PlannerMessage: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            role: "operator" | "planner" | "system";
+            body: string;
+            turn: string;
+            runId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PlannerAction: {
+            /** Format: int64 */
+            id: number;
+            /** @description ticket_created, ticket_updated, work_stream_created, or work_stream_updated */
+            kind: string;
+            ticketId: string | null;
+            workStreamId: string | null;
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PlannerRun: {
+            id: string;
+            turn: string;
+            status: string;
+            model: string;
+            /** Format: double */
+            costUsd: number;
+            turns: number;
+            error: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            actions: components["schemas"]["PlannerAction"][];
+        };
+        PlannerView: {
+            projectId: string;
+            conversation: string;
+            /** @description The planner is answering. */
+            busy: boolean;
+            messages: components["schemas"]["PlannerMessage"][];
+            runs: components["schemas"]["PlannerRun"][];
         };
         WorkerInput: {
             name: string;
@@ -3283,6 +3368,60 @@ export interface operations {
         responses: {
             200: components["responses"]["TicketDetailResponse"];
             400: components["responses"]["Invalid"];
+        };
+    };
+    getPlanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendPlannerMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation, with the planner now answering */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerView"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

@@ -371,6 +371,27 @@ func (e PhaseViewType) Valid() bool {
 	}
 }
 
+// Defines values for PlannerMessageRole.
+const (
+	PlannerMessageRoleOperator PlannerMessageRole = "operator"
+	PlannerMessageRolePlanner  PlannerMessageRole = "planner"
+	PlannerMessageRoleSystem   PlannerMessageRole = "system"
+)
+
+// Valid indicates whether the value is a known member of the PlannerMessageRole enum.
+func (e PlannerMessageRole) Valid() bool {
+	switch e {
+	case PlannerMessageRoleOperator:
+		return true
+	case PlannerMessageRolePlanner:
+		return true
+	case PlannerMessageRoleSystem:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewPublishState.
 const (
 	ReviewPublishStateNone      ReviewPublishState = "none"
@@ -1473,6 +1494,55 @@ type PlanUsage struct {
 	Windows          []UsageWindow `json:"windows"`
 }
 
+// PlannerAction defines model for PlannerAction.
+type PlannerAction struct {
+	CreatedAt time.Time              `json:"createdAt"`
+	Detail    map[string]interface{} `json:"detail"`
+	Id        int64                  `json:"id"`
+
+	// Kind ticket_created, ticket_updated, work_stream_created, or work_stream_updated
+	Kind         string  `json:"kind"`
+	TicketId     *string `json:"ticketId"`
+	WorkStreamId *string `json:"workStreamId"`
+}
+
+// PlannerMessage defines model for PlannerMessage.
+type PlannerMessage struct {
+	Body      string             `json:"body"`
+	CreatedAt time.Time          `json:"createdAt"`
+	Id        int64              `json:"id"`
+	Role      PlannerMessageRole `json:"role"`
+	RunId     *string            `json:"runId"`
+	Turn      string             `json:"turn"`
+}
+
+// PlannerMessageRole defines model for PlannerMessage.Role.
+type PlannerMessageRole string
+
+// PlannerRun defines model for PlannerRun.
+type PlannerRun struct {
+	Actions    []PlannerAction `json:"actions"`
+	CostUsd    float64         `json:"costUsd"`
+	Error      string          `json:"error"`
+	FinishedAt *time.Time      `json:"finishedAt"`
+	Id         string          `json:"id"`
+	Model      string          `json:"model"`
+	StartedAt  *time.Time      `json:"startedAt"`
+	Status     string          `json:"status"`
+	Turn       string          `json:"turn"`
+	Turns      int             `json:"turns"`
+}
+
+// PlannerView defines model for PlannerView.
+type PlannerView struct {
+	// Busy The planner is answering.
+	Busy         bool             `json:"busy"`
+	Conversation string           `json:"conversation"`
+	Messages     []PlannerMessage `json:"messages"`
+	ProjectId    string           `json:"projectId"`
+	Runs         []PlannerRun     `json:"runs"`
+}
+
 // Project defines model for Project.
 type Project struct {
 	Closed bool `json:"closed"`
@@ -2263,6 +2333,11 @@ type ListProjectsParams struct {
 	All *bool `form:"all,omitempty" json:"all,omitempty"`
 }
 
+// SendPlannerMessageJSONBody defines parameters for SendPlannerMessage.
+type SendPlannerMessageJSONBody struct {
+	Body string `json:"body"`
+}
+
 // OverridePromptJSONBody defines parameters for OverridePrompt.
 type OverridePromptJSONBody struct {
 	Body string `json:"body"`
@@ -2374,6 +2449,9 @@ type ListWorkflowsParams struct {
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = ProjectPatch
 
+// SendPlannerMessageJSONRequestBody defines body for SendPlannerMessage for application/json ContentType.
+type SendPlannerMessageJSONRequestBody SendPlannerMessageJSONBody
+
 // CreateTicketJSONRequestBody defines body for CreateTicket for application/json ContentType.
 type CreateTicketJSONRequestBody = NewTicket
 
@@ -2469,6 +2547,12 @@ type ServerInterface interface {
 	// UpdateProject Correct the state mapping or choose the primary repository
 	// (PATCH /projects/{projectId})
 	UpdateProject(w http.ResponseWriter, r *http.Request, projectId string)
+	// GetPlanner The project's planning conversation, with the planner's runs and their actions returned separately
+	// (GET /projects/{projectId}/planner)
+	GetPlanner(w http.ResponseWriter, r *http.Request, projectId string)
+	// SendPlannerMessage Send the planner a message; it answers in the background, one turn at a time
+	// (POST /projects/{projectId}/planner/messages)
+	SendPlannerMessage(w http.ResponseWriter, r *http.Request, projectId string)
 	// CreateTicket Create a ticket in daftpunk; it is filed as an issue when github.fileIssues is on
 	// (POST /projects/{projectId}/tickets)
 	CreateTicket(w http.ResponseWriter, r *http.Request, projectId string)
@@ -2909,6 +2993,58 @@ func (siw *ServerInterfaceWrapper) UpdateProject(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateProject(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPlanner operation middleware
+func (siw *ServerInterfaceWrapper) GetPlanner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPlanner(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendPlannerMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendPlannerMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendPlannerMessage(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4467,6 +4603,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tickets/{ticketId}/attempts/{attemptId}/hook", wrapper.GetAttemptHook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{projectId}/tickets", wrapper.CreateTicket)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/file", wrapper.RetryFiling)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{projectId}/planner", wrapper.GetPlanner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{projectId}/planner/messages", wrapper.SendPlannerMessage)
 
 	return m
 }
