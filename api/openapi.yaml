@@ -165,6 +165,115 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Run" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /reviews:
+    get:
+      operationId: listReviews
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: Reviews, newest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Review" } }
+    post:
+      operationId: createReviews
+      summary: Queue reviews of pasted pull request links
+      description: |
+        dryRun defaults to true. Nothing is posted unless dryRun is false and the global
+        review.publish setting is on. A link whose pull request already has a live review returns
+        that review instead of a new one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [links]
+              properties:
+                links: { type: array, minItems: 1, items: { type: string } }
+                dryRun: { type: boolean, default: true }
+      responses:
+        "201":
+          description: The queued (or already live) reviews, one per link
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Review" } }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /reviews/{reviewId}:
+    parameters:
+      - { name: reviewId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getReview
+      responses:
+        "200":
+          description: Review with its findings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reviews/{reviewId}/stop:
+    parameters:
+      - { name: reviewId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: stopReview
+      summary: Stop a review, cancel its retries, and block automatic reviews of the pull request
+      responses:
+        "200":
+          description: Review after stopping
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reviews/{reviewId}/resume:
+    parameters:
+      - { name: reviewId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: resumeReview
+      summary: Lift the block on the pull request and queue a stopped review again
+      responses:
+        "200":
+          description: Review after resuming
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reviews/{reviewId}/prioritize:
+    parameters:
+      - { name: reviewId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: prioritizeReview
+      summary: Let a queued review jump the queue (at most one reviewer above capacity)
+      responses:
+        "200":
+          description: Review after prioritizing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /reviews/{reviewId}/rerun:
+    parameters:
+      - { name: reviewId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: rerunReview
+      summary: Queue a fresh review of the same pull request
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dryRun: { type: boolean, default: true }
+      responses:
+        "201":
+          description: The new (or already live) review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   responses:
     Invalid:
@@ -272,8 +381,13 @@ components:
           type: object
           properties:
             workerId: { type: string }
-            publish: { type: boolean }
+            publish: { type: boolean, description: Global switch; while false nothing is posted. }
             concurrency: { type: integer, minimum: 1 }
+            paused: { type: boolean, description: Blocks every review launch. }
+            postOnlyBlocking: { type: boolean, description: Post only P0 and P1 findings. }
+            silentApprove: { type: boolean, description: Post approvals with no text. }
+            skipApprovedOnNewCommits: { type: boolean }
+            pinReviewedCommit: { type: boolean, description: Post against the reviewed commit if the head moves. }
         feedback:
           type: object
           properties:
@@ -375,3 +489,64 @@ components:
         progress:
           allOf: [{ $ref: "#/components/schemas/RunProgress" }]
           nullable: true
+    Finding:
+      type: object
+      required: [id, severity, title, path, line, body, disposition, posted]
+      properties:
+        id: { type: string }
+        severity: { type: string, enum: [P0, P1, P2, P3] }
+        title: { type: string }
+        path: { type: string }
+        line: { type: integer }
+        body: { type: string }
+        disposition:
+          type: string
+          enum: [inline, body, withheld, duplicate]
+          description: withheld means not posted (dry run, publishing off, or below the posting policy).
+        posted: { type: boolean }
+    Review:
+      type: object
+      required: [id, repoOwner, repoName, prNumber, prUrl, status, dryRun, publishState, published, findings, createdAt]
+      properties:
+        id: { type: string }
+        repoOwner: { type: string }
+        repoName: { type: string }
+        prNumber: { type: integer }
+        prUrl: { type: string }
+        source: { type: string }
+        status:
+          type: string
+          enum: [queued, waiting_draft, running, succeeded, failed, stopped, needs_attention, skipped]
+        dryRun: { type: boolean }
+        priority: { type: boolean }
+        attempts: { type: integer }
+        nextAttemptAt: { type: string, format: date-time, nullable: true }
+        prTitle: { type: string }
+        prAuthor: { type: string }
+        headSha: { type: string }
+        summary: { type: string }
+        recommendedVerdict:
+          type: string
+          enum: ["", APPROVE, REQUEST_CHANGES, COMMENT]
+          description: What the findings recommend. Compare with published, which is what GitHub confirmed.
+        publishState:
+          type: string
+          enum: [none, withheld, posting, published, rejected, unknown]
+        published:
+          type: object
+          properties:
+            kind: { type: string, enum: ["", review, comment] }
+            id: { type: integer, format: int64, nullable: true }
+            state: { type: string }
+            url: { type: string }
+            commit: { type: string }
+        workerId: { type: string, nullable: true }
+        runId: { type: string, nullable: true }
+        error: { type: string }
+        blocked:
+          type: boolean
+          description: True while a manual stop blocks automatic reviews of this pull request.
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: string, format: date-time, nullable: true }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        findings: { type: array, items: { $ref: "#/components/schemas/Finding" } }

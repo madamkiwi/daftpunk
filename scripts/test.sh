@@ -19,7 +19,6 @@ echo "==> starting disposable Postgres and Redis"
 
 export DAFTPUNK_TEST_DATABASE_URL="postgres://daftpunk:daftpunk@127.0.0.1:5449/daftpunk?sslmode=disable"
 export DAFTPUNK_TEST_REDIS_URL="redis://127.0.0.1:6399/0"
-export PATH="$root/testdata/fakebin:$PATH"
 
 echo "==> generating code"
 "$GO" generate ./...

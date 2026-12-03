@@ -47,8 +47,24 @@ type ReviewSettings struct {
 	// WorkerID, when set, is the explicit worker for code reviews. It never falls back.
 	WorkerID string `json:"workerId"`
 	// Publish is the global switch; while false nothing is posted to GitHub.
-	Publish     bool `json:"publish"`
-	Concurrency int  `json:"concurrency"`
+	Publish bool `json:"publish"`
+	// Concurrency is reviewer capacity, separate from dispatch and from the harness cap.
+	// A prioritized review may run one above it.
+	Concurrency int `json:"concurrency"`
+	// Paused blocks every review launch. Queued reviews stay queued.
+	Paused bool `json:"paused"`
+
+	// Posting policies, all off by default.
+	// PostOnlyBlocking posts only P0 and P1 findings and keeps the rest as withheld.
+	PostOnlyBlocking bool `json:"postOnlyBlocking"`
+	// SilentApprove posts an approval with no text.
+	SilentApprove bool `json:"silentApprove"`
+	// SkipApprovedOnNewCommits stops the re-review watcher from reviewing an approved pull
+	// request again when new commits arrive. Read by the watcher, which comes later.
+	SkipApprovedOnNewCommits bool `json:"skipApprovedOnNewCommits"`
+	// PinReviewedCommit finishes and posts against the reviewed commit when the head moves
+	// during a review, instead of starting the review over.
+	PinReviewedCommit bool `json:"pinReviewedCommit"`
 }
 
 type FeedbackSettings struct {

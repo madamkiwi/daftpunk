@@ -244,3 +244,40 @@ func TestWorkerCRUD(t *testing.T) {
 		t.Fatalf("delete: %d", code)
 	}
 }
+
+func TestReviewEndpoints(t *testing.T) {
+	app := start(t, testutil.NewDatabase(t))
+	defer app.Close()
+	c := newClient(t, app)
+	h := map[string]string{"Host": "localhost:8090"}
+
+	if code, body := c.do("POST", "/api/v1/reviews", `{"links":["not a link"]}`, h); code != 400 {
+		t.Fatalf("bad link: %d %s", code, body)
+	}
+	if code, _ := c.do("POST", "/api/v1/reviews", `{"links":[]}`, h); code != 400 {
+		t.Fatalf("empty links: %d", code)
+	}
+	code, body := c.do("POST", "/api/v1/reviews", `{"links":["https://github.com/acme/widgets/pull/7"]}`, h)
+	if code != 201 || !strings.Contains(body, `"dryRun":true`) || !strings.Contains(body, `"status":"queued"`) {
+		t.Fatalf("create defaults to dry run: %d %s", code, body)
+	}
+	var rs []struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(body), &rs)
+	if code, body := c.do("POST", "/api/v1/reviews/"+rs[0].ID+"/prioritize", "", h); code != 200 || !strings.Contains(body, `"priority":true`) {
+		t.Fatalf("prioritize: %d %s", code, body)
+	}
+	if code, body := c.do("POST", "/api/v1/reviews/"+rs[0].ID+"/stop", "", h); code != 200 || !strings.Contains(body, `"blocked":true`) {
+		t.Fatalf("stop: %d %s", code, body)
+	}
+	if code, _ := c.do("POST", "/api/v1/reviews/"+rs[0].ID+"/prioritize", "", h); code != 409 {
+		t.Fatalf("prioritize a stopped review: %d", code)
+	}
+	if code, body := c.do("GET", "/api/v1/reviews?status=stopped", "", h); code != 200 || !strings.Contains(body, rs[0].ID) {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	if code, _ := c.do("GET", "/api/v1/reviews/00000000-0000-0000-0000-000000000000", "", h); code != 404 {
+		t.Fatalf("missing review: %d", code)
+	}
+}
