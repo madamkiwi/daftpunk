@@ -63,16 +63,30 @@ func (p *Publisher) Publish(ctx context.Context, ticketID, summary string) (Publ
 	if err != nil {
 		return Published{}, fmt.Errorf("find the ticket's worktree: %w", err)
 	}
-	head, err := p.Git.Head(ctx, path)
-	if err != nil {
-		return Published{}, err
-	}
-	// A refused push changed nothing on the remote, so it is safe to report and retry by hand.
-	if err := p.Git.Push(ctx, source, owner, repo, branch); err != nil {
-		return Published{}, &PublishError{Step: "push " + branch, Err: err}
-	}
 	rec := func(kind string, detail map[string]any) {
 		_ = tickets.Record(context.WithoutCancel(ctx), p.Pool, ticketID, kind, "", "", tickets.SourceDispatcher, detail)
+	}
+	// The pull request branch may have moved on GitHub since the worker started: a suggestion
+	// applied, the "Update branch" button, a teammate's commit. Bring those in first, the way
+	// git pull --rebase would, so the push stays a fast-forward and nothing on GitHub is lost.
+	// A push refused because the remote moved again in between gets one more sync.
+	var head string
+	for try := 0; ; try++ {
+		if err := p.sync(ctx, ticketID, path, owner, repo, branch, rec); err != nil {
+			return Published{}, err
+		}
+		if head, err = p.Git.Head(ctx, path); err != nil {
+			return Published{}, err
+		}
+		// A refused push changed nothing on the remote, so it is safe to report and retry by hand.
+		err = p.Git.Push(ctx, source, owner, repo, branch)
+		if err == nil {
+			break
+		}
+		if try == 0 && gitx.Rejected(err) {
+			continue
+		}
+		return Published{}, &PublishError{Step: "push " + branch, Err: err}
 	}
 	rec("pushed", map[string]any{"branch": branch, "head": head})
 
@@ -103,6 +117,40 @@ func (p *Publisher) Publish(ctx context.Context, ticketID, summary string) (Publ
 		return Published{}, err
 	}
 	return Published{Number: pr.Number, URL: pr.HTMLURL, Head: head}, nil
+}
+
+// sync brings the ticket branch up to date with its remote copy and records what it did. A
+// conflict comes back as a *gitx.ConflictError for the caller to hand to the worker.
+func (p *Publisher) sync(ctx context.Context, ticketID, path, owner, repo, branch string, rec func(string, map[string]any)) error {
+	res, err := p.Git.SyncBranch(ctx, path, owner, repo, branch)
+	var conflict *gitx.ConflictError
+	switch {
+	case errors.As(err, &conflict):
+		rec("branch_sync_conflict", map[string]any{"branch": branch, "remote": conflict.Remote, "files": conflict.Files})
+		return conflict
+	case err != nil:
+		return &PublishError{Step: "bring in new commits from the remote branch " + branch, Err: err}
+	}
+	if res.Action != "none" {
+		rec("branch_synced", map[string]any{"branch": branch, "remote": res.Remote, "action": res.Action, "incoming": res.Incoming})
+	}
+	return nil
+}
+
+// ConflictMessage tells a worker how to finish a sync that conflicted. The remote commit is
+// already fetched, so the worker needs no network access.
+func ConflictMessage(c *gitx.ConflictError) string {
+	return fmt.Sprintf("The pull request branch on GitHub has new commits (someone pushed, applied a suggestion, or updated the branch) that conflict with yours in %s. "+
+		"They are already fetched as commit %s. Run git rebase %s in your working copy (git merge %s if your commits include a merge), "+
+		"resolve the conflicts keeping both sides' intent, run the tests, commit, then submit again. Never discard the commits from GitHub.",
+		strings.Join(nonEmpty(c.Files, "the files git reports"), ", "), c.Remote, c.Remote, c.Remote)
+}
+
+func nonEmpty(s []string, fallback string) []string {
+	if len(s) == 0 {
+		return []string{fallback}
+	}
+	return s
 }
 
 // closingLine links the pull request to its issue with a closing keyword.

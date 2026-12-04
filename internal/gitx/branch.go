@@ -105,15 +105,20 @@ func (m *Manager) Head(ctx context.Context, path string) (string, error) {
 	return m.git(ctx, path, "rev-parse", "HEAD")
 }
 
-// CommitsAhead counts commits on branch that are not on its base commit or any remote branch.
+// CommitsAhead counts the commits on branch that its base commit does not have: the ticket's work,
+// whether or not it has been pushed yet.
 func (m *Manager) CommitsAhead(ctx context.Context, src, branch, baseCommit string) (int, error) {
-	out, err := m.git(ctx, src, "rev-list", "--count", branch, "--not", baseCommit, "--remotes")
-	if err != nil {
-		return 0, err
+	return m.count(ctx, src, branch, "--not", baseCommit)
+}
+
+// Unpushed counts the commits on branch that are on neither its base commit, daftpunk's last
+// known copy of the remote branch, nor any remote-tracking branch.
+func (m *Manager) Unpushed(ctx context.Context, src, branch, baseCommit string) (int, error) {
+	args := []string{branch, "--not", baseCommit, "--remotes"}
+	if _, err := m.git(ctx, src, "rev-parse", "--verify", "--quiet", RemoteRef(branch)); err == nil {
+		args = append(args, RemoteRef(branch))
 	}
-	var n int
-	_, err = fmt.Sscanf(out, "%d", &n)
-	return n, err
+	return m.count(ctx, src, args...)
 }
 
 // RemoveBranch removes a ticket worktree under the usual rules (owned and clean, otherwise
@@ -126,7 +131,7 @@ func (m *Manager) RemoveBranch(ctx context.Context, wt *BranchWorktree) (kept st
 	if !wt.CreatedBranch {
 		return "the branch was not created by daftpunk", nil
 	}
-	ahead, err := m.CommitsAhead(ctx, wt.Source, wt.Branch, wt.BaseCommit)
+	ahead, err := m.Unpushed(ctx, wt.Source, wt.Branch, wt.BaseCommit)
 	if err != nil {
 		return "could not count unpushed commits, so the branch was kept", nil
 	}
@@ -148,10 +153,24 @@ func plural(n int, one, many string) string {
 
 // Push sends a ticket branch to the remote. It runs in the server's process with gh as the only
 // credential source, never in a worker's environment, which always blocks pushing. It is a plain
-// fast-forward push: a branch the remote has moved past is refused, not overwritten.
+// fast-forward push: a branch the remote has moved past is refused, not overwritten. Callers bring
+// the branch up to date with SyncBranch first. After a push, RemoteRef records what was pushed.
 func (m *Manager) Push(ctx context.Context, src, owner, repo, branch string) error {
-	_, err := m.gitNetwork(ctx, src, "push", "--no-verify", m.remote(owner, repo), "refs/heads/"+branch+":refs/heads/"+branch)
-	return err
+	if _, err := m.gitNetwork(ctx, src, "push", "--no-verify", m.remote(owner, repo), "refs/heads/"+branch+":refs/heads/"+branch); err != nil {
+		return err
+	}
+	_, _ = m.git(ctx, src, "update-ref", RemoteRef(branch), "refs/heads/"+branch)
+	return nil
+}
+
+// Rejected reports whether a push failed because the remote branch has commits the local one
+// lacks, which a sync followed by another push can fix.
+func Rejected(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return strings.Contains(s, "[rejected]") || strings.Contains(s, "fetch first") || strings.Contains(s, "non-fast-forward")
 }
 
 // FetchBase fetches the latest base branch into a worktree and returns its commit, so a conflict

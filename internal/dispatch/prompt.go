@@ -23,6 +23,9 @@ type brief struct {
 	PhaseOutputs                                        map[string]any
 	// MergeBase is the latest base commit, fetched for a conflict resolver to merge.
 	MergeBase string
+	// SyncNote explains remote commits on the pull request branch that daftpunk could not bring in
+	// before the run, so the worker brings them in first.
+	SyncNote string
 }
 
 // loadBrief gathers the ticket, earlier attempts in this run, the operator's answers, and the
@@ -111,6 +114,9 @@ func (b brief) prompt(readOnly bool) string {
 	if b.MergeBase != "" {
 		fmt.Fprintf(&sb, "The pull request conflicts with %s. The latest %s is already fetched as commit %s: run git merge %s in your working copy, resolve the conflicts keeping both sides' intent, run the tests, and commit the merge.\n",
 			b.Base, b.Base, b.MergeBase, b.MergeBase)
+	}
+	if b.SyncNote != "" {
+		sb.WriteString(b.SyncNote + "\n")
 	}
 	if readOnly {
 		sb.WriteString("This phase is read-only: do not change, create, or delete files. The worktree is checked afterwards.\n")

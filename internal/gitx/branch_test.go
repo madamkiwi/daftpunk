@@ -2,6 +2,7 @@ package gitx_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -107,5 +108,111 @@ func TestBranchWorktreeLifecycle(t *testing.T) {
 	}
 	if wt3.Branch == "8-other" || !strings.HasPrefix(wt3.Branch, "8-other-") {
 		t.Fatalf("an existing branch was taken over: %s", wt3.Branch)
+	}
+}
+
+func commitFile(t *testing.T, dir, file, content, msg string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, dir, "add", ".")
+	run(t, dir, "commit", "-q", "-m", msg)
+}
+
+// SyncBranch is git pull --rebase for a ticket branch: it keeps every remote commit, replays local
+// ones on top, merges instead when a rebase would flatten a merge, and undoes itself on a conflict.
+func TestSyncBranch(t *testing.T) {
+	ctx := context.Background()
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "t")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "t@example.com")
+	}
+	bare := bareRemote(t)
+	root := t.TempDir()
+	m := &gitx.Manager{GitBin: testutil.RealGit(t), CodeRoot: filepath.Join(root, "code"), DataDir: filepath.Join(root, "data"),
+		Remote: func(string, string) string { return bare }}
+	wt, err := m.AddBranch(ctx, "acme", "widgets", "main", "9-sync", "ticket 9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync := func() (gitx.SyncResult, error) { return m.SyncBranch(ctx, wt.Path, "acme", "widgets", wt.Branch) }
+
+	if res, err := sync(); err != nil || res.Action != "none" || res.Remote != "" {
+		t.Fatalf("a branch not on the remote yet: %+v %v", res, err)
+	}
+	commitFile(t, wt.Path, "a.txt", "a\n", "local a")
+	if err := m.Push(ctx, wt.Source, "acme", "widgets", wt.Branch); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := m.CommitsAhead(ctx, wt.Source, wt.Branch, wt.BaseCommit); n != 1 {
+		t.Fatalf("pushed work still counts as the ticket's work: %d", n)
+	}
+	if n, _ := m.Unpushed(ctx, wt.Source, wt.Branch, wt.BaseCommit); n != 0 {
+		t.Fatalf("nothing is unpushed after a push: %d", n)
+	}
+
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	run(t, root, "clone", "-q", "--branch", wt.Branch, bare, elsewhere)
+	push := func(file, content string) {
+		commitFile(t, elsewhere, file, content, "remote "+file)
+		run(t, elsewhere, "push", "-q", "origin", wt.Branch)
+	}
+
+	// Only the remote moved: fast-forward.
+	push("b.txt", "b\n")
+	if res, err := sync(); err != nil || res.Action != "fast_forward" || res.Incoming != 1 {
+		t.Fatalf("fast-forward: %+v %v", res, err)
+	}
+	// Both moved: rebase, then a plain push works.
+	push("c.txt", "c\n")
+	commitFile(t, wt.Path, "d.txt", "d\n", "local d")
+	if res, err := sync(); err != nil || res.Action != "rebase" {
+		t.Fatalf("rebase: %+v %v", res, err)
+	}
+	if err := m.Push(ctx, wt.Source, "acme", "widgets", wt.Branch); err != nil {
+		t.Fatalf("the push after a rebase is a fast-forward: %v", err)
+	}
+	run(t, elsewhere, "pull", "-q", "--ff-only")
+
+	// Uncommitted changes are never touched.
+	push("e.txt", "e\n")
+	if err := os.WriteFile(filepath.Join(wt.Path, "wip.txt"), []byte("wip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sync(); !errors.Is(err, gitx.ErrSyncDirty) {
+		t.Fatalf("a dirty worktree is left alone: %v", err)
+	}
+	if err := os.Remove(filepath.Join(wt.Path, "wip.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A conflict is undone, leaving the local commits and the fetched remote commit.
+	push("a.txt", "remote a\n")
+	commitFile(t, wt.Path, "a.txt", "local a again\n", "local a again")
+	before := run(t, wt.Path, "rev-parse", "HEAD")
+	_, err = sync()
+	var conflict *gitx.ConflictError
+	if !errors.As(err, &conflict) || len(conflict.Files) != 1 || conflict.Files[0] != "a.txt" {
+		t.Fatalf("conflict: %v", err)
+	}
+	if run(t, wt.Path, "rev-parse", "HEAD") != before || run(t, wt.Path, "status", "--porcelain") != "" {
+		t.Fatal("the worktree was not restored after the conflict")
+	}
+	run(t, wt.Path, "reset", "-q", "--hard", conflict.Remote)
+
+	// Local commits that include a merge are merged with the remote, not flattened.
+	run(t, wt.Path, "checkout", "-q", "-b", "side", "HEAD~1")
+	commitFile(t, wt.Path, "side.txt", "side\n", "side")
+	run(t, wt.Path, "checkout", "-q", wt.Branch)
+	run(t, wt.Path, "merge", "-q", "--no-ff", "--no-edit", "side")
+	push("f.txt", "f\n")
+	if res, err := sync(); err != nil || res.Action != "merge" {
+		t.Fatalf("merge: %+v %v", res, err)
+	}
+	if err := m.Push(ctx, wt.Source, "acme", "widgets", wt.Branch); err != nil {
+		t.Fatalf("the push after a merge is a fast-forward: %v", err)
 	}
 }

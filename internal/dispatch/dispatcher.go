@@ -378,6 +378,7 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 		return
 	}
 	b.Branch, b.Base, b.BaseCommit, b.Worktree = wt.Branch, wt.Base, wt.BaseCommit, wt.Path
+	b.SyncNote = d.syncBeforeWork(ctx, c.ticket, c.attempt, wt)
 	if c.phase.TaskType == ConflictTask {
 		var owner, repo string
 		_ = d.Pool.QueryRow(ctx, `SELECT repo_owner, repo_name FROM tickets WHERE id::text = $1`, c.ticket).Scan(&owner, &repo)
@@ -495,6 +496,41 @@ func (d *Dispatcher) writeMCPConfig(attempt, token string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// syncBeforeWork brings the ticket branch up to date with its pull request branch on GitHub before
+// a worker starts, so a rework builds on commits added there (a suggestion applied, the "Update
+// branch" button, a teammate's fix) instead of on a stale copy. When that cannot be done without
+// the worker, it returns a note for the brief. A network failure is only logged: the publisher
+// syncs again before it pushes.
+func (d *Dispatcher) syncBeforeWork(ctx context.Context, ticketID, attempt string, wt *gitx.BranchWorktree) string {
+	var owner, repo string
+	if err := d.Pool.QueryRow(ctx, `SELECT repo_owner, repo_name FROM tickets WHERE id::text = $1`, ticketID).Scan(&owner, &repo); err != nil {
+		return ""
+	}
+	res, err := d.Git.SyncBranch(ctx, wt.Path, owner, repo, wt.Branch)
+	rec := func(kind string, detail map[string]any) {
+		detail["attemptId"], detail["branch"], detail["when"] = attempt, wt.Branch, "before the worker started"
+		_ = tickets.Record(context.WithoutCancel(ctx), d.Pool, ticketID, kind, "", "", tickets.SourceDispatcher, detail)
+	}
+	var conflict *gitx.ConflictError
+	switch {
+	case errors.As(err, &conflict):
+		rec("branch_sync_conflict", map[string]any{"remote": conflict.Remote, "files": conflict.Files})
+		return fmt.Sprintf("The pull request branch on GitHub has commits this branch lacks, and they conflict with the commits here in %s. "+
+			"They are already fetched as commit %s. Before anything else, run git rebase %s (git merge %s if the branch has a merge commit), "+
+			"resolve the conflicts keeping both sides' intent, and never discard the commits from GitHub.",
+			strings.Join(nonEmpty(conflict.Files, "the files git reports"), ", "), conflict.Remote, conflict.Remote, conflict.Remote)
+	case errors.Is(err, gitx.ErrSyncDirty):
+		rec("branch_sync_skipped", map[string]any{"remote": res.Remote, "reason": err.Error()})
+		return fmt.Sprintf("The pull request branch on GitHub has commits this branch lacks, fetched as commit %s, but the working copy has uncommitted changes "+
+			"from an earlier run, so daftpunk did not update it. Commit or discard those changes, then run git rebase %s before you start.", res.Remote, res.Remote)
+	case err != nil:
+		d.log().Warn("dispatch: could not check the remote branch", "ticket", ticketID, "error", err)
+	case res.Action != "none":
+		rec("branch_synced", map[string]any{"remote": res.Remote, "action": res.Action, "incoming": res.Incoming})
+	}
+	return ""
 }
 
 // ensureWorktree returns the ticket's worktree, creating it on a new branch the first time.

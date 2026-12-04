@@ -324,6 +324,11 @@ func (t *Tools) submit(ctx context.Context, c Claims, args map[string]any) (stri
 	output["dryRun"] = !publish
 	if publish && ahead > 0 && t.Publisher != nil {
 		pub, err := t.Publisher.Publish(ctx, c.Ticket, summary)
+		var conflict *gitx.ConflictError
+		if errors.As(err, &conflict) {
+			// The worker is still running and has the remote commit locally, so it resolves this.
+			return "", errors.New(ConflictMessage(conflict))
+		}
 		if err != nil {
 			// A failed publish fails the phase with the reason; nothing is retried automatically.
 			if ferr := t.Engine.Fail(ctx, c.Ticket, c.Attempt, err.Error(), tickets.SourceDispatcher); ferr != nil {
@@ -351,6 +356,10 @@ func (t *Tools) submitResolution(ctx context.Context, c Claims, output map[strin
 		return "", errors.New("publishing is off, so a resolved branch cannot be pushed; escalate instead")
 	}
 	if _, err := t.Publisher.Publish(ctx, c.Ticket, ""); err != nil {
+		var conflict *gitx.ConflictError
+		if errors.As(err, &conflict) {
+			return "", errors.New(ConflictMessage(conflict))
+		}
 		if ferr := t.Engine.Fail(ctx, c.Ticket, c.Attempt, err.Error(), tickets.SourceDispatcher); ferr != nil {
 			return "", ferr
 		}
