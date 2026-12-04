@@ -119,6 +119,15 @@ Before building a later stage, read its section in `docs/design-rules.md`.
      own branch, cut from a freshly fetched base, never your checkout's HEAD. An existing branch
      is never taken over. When the ticket closes, the worktree is removed if it is clean and
      daftpunk owns it, and the branch is deleted only if nothing on it is unpushed.
+   - A worktree starts without the repository's dependencies installed. If workers need to run
+     tests or a type check, install them in the worktree yourself (for example
+     `pnpm install --frozen-lockfile`); installed packages are ignored by git, so they do not
+     count as uncommitted changes.
+   - Before a worker starts, daftpunk brings the worktree up to date with the ticket's branch on
+     GitHub, so a rework builds on commits added there (a suggestion applied in review, the
+     "Update branch" button, a teammate's push). When it cannot, because the commits conflict or
+     an earlier run left uncommitted changes, the worker's brief says so and tells it to rebase
+     onto the already fetched commit first.
    - A worker gets a credential valid for one hour, bound to one ticket, role, and phase attempt,
      in a file only your user can read, deleted after the run. It reports only through the tools
      at `/mcp`: claim, start, log_step, renew_lease, submit, and escalate. Every call checks the
@@ -128,12 +137,20 @@ Before building a later stage, read its section in `docs/design-rules.md`.
      leaves changes fails its phase.
    - A worker that stops without submitting is queued again; after `dispatch.maxExits` (3) such
      stops, the ticket asks you what to do. A worker's own question also waits for your answer,
-     and the answer goes into the next attempt's brief.
+     which you can give from the tray or the ticket page, and the answer goes into the next
+     attempt's brief.
 
    **Delivery** (third part of stage 8).
    - `dispatch.publish`: when a worker submits commits, daftpunk pushes the branch and opens one
      pull request whose description closes the issue. An open pull request for the branch is
      reused, and a pull request GitHub says already exists counts as done.
+   - Before pushing, daftpunk fetches the ticket's branch from GitHub and brings in any commits
+     added there, the way `git pull --rebase` would: a fast-forward when only GitHub moved, a
+     rebase of the worker's commits otherwise, or a merge when those commits include a merge
+     commit. The push is always a plain fast-forward; daftpunk never force-pushes, so nothing
+     added on GitHub is lost. When the commits conflict, nothing is pushed and the worker's submit
+     is refused with the conflicting files and the commit to rebase onto, so the worker resolves
+     it in the same run instead of the phase failing.
    - Gates are checked on every pass: GitHub checks on the pull request's head (failing checks
      follow the gate's on-failure jump), your approval, a signed inbound webhook, and an HTTP
      check that must answer 2xx. External phases call a URL once, wait for a signed callback, or
