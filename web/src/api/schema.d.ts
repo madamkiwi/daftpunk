@@ -1799,7 +1799,7 @@ export interface components {
             detail: string;
             /** @description Set when a worker's question is waiting for the operator's answer; answer it with the escalation answer endpoint. */
             escalationId?: string;
-            /** @description The worker's open question */
+            /** @description The worker's open question, when escalationId is set. */
             question?: string;
         };
         UsageWindow: {

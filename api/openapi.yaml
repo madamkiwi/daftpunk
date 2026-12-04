@@ -1703,8 +1703,8 @@ components:
         url: { type: string }
         ref: { type: string, description: owner/repo#number }
         detail: { type: string, description: The phase and why it is listed. }
-        escalationId: { type: string, description: Set when a worker's question is waiting for the operator's answer; answer it with the escalation answer endpoint. }
-        question: { type: string, description: The worker's open question, when escalationId is set. }
+        escalationId: { type: string, description: "Set when a worker's question is waiting for the operator's answer; answer it with the escalation answer endpoint." }
+        question: { type: string, description: "The worker's open question, when escalationId is set." }
     UsageWindow:
       type: object
       properties:

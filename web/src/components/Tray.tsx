@@ -137,7 +137,7 @@ export function Tray() {
           <TicketRow key={it.id} it={it} badge="approve" meaning="attention" />
         ))}
         {n.tickets.map((it) =>
-          it.escalationId ? <QuestionRow key={it.id} it={it} /> : <TicketRow key={it.id} it={it} badge="failed" meaning="failed" />,
+          it.escalationId ? <QuestionRow key={it.escalationId} it={it} /> : <TicketRow key={it.id} it={it} badge="failed" meaning="failed" />,
         )}
         {n.reviews.map((r) => (
           <ReviewRow key={r.id} r={r} />

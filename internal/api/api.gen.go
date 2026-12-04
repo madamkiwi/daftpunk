@@ -1406,7 +1406,7 @@ type OverviewItem struct {
 	// Id The ticket ID
 	Id string `json:"id"`
 
-	// Question The worker's open question
+	// Question The worker's open question, when escalationId is set.
 	Question *string `json:"question,omitempty"`
 
 	// Ref owner/repo#number
