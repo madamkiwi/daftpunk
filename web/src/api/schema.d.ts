@@ -1797,6 +1797,10 @@ export interface components {
             ref: string;
             /** @description The phase and why it is listed. */
             detail: string;
+            /** @description Set when a worker's question is waiting for the operator's answer; answer it with the escalation answer endpoint. */
+            escalationId?: string;
+            /** @description The worker's open question */
+            question?: string;
         };
         UsageWindow: {
             name?: string;
