@@ -7,7 +7,7 @@ needs a human.
 
 ## Status
 
-Stages 1 to 8 of 9 are built:
+All nine stages are built:
 
 1. **Server.** The server only listens on the loopback address. Database migrations run at
    startup, and only one server can use a given database at a time.
@@ -173,7 +173,19 @@ Before building a later stage, read its section in `docs/design-rules.md`.
      returned together. A restart clears a turn that was running and says so in the
      conversation.
 
-Reports (stage 9c) come next.
+   **Status updates** (third part of stage 9).
+   - The Status updates page previews a project's status update at any time, built from
+     daftpunk's own data: what is done, merged, in review, open pull requests, in progress,
+     blocked, feedback awaiting a response, new, and agent activity, since the last posted update
+     (or the last week). It suggests a health value: at risk when anything is blocked, off track
+     when nothing has moved for a week, otherwise on track.
+   - Posting it to the GitHub Project needs `reports.postStatusUpdates` (Settings, off by
+     default) and your click; you can pick another health and add a note. Each update carries a
+     hidden marker, so a retry after an unknown outcome finds the posted update instead of
+     posting it twice.
+   - The weekly roundup is not built; it would get its own switch.
+
+All nine stages are built.
 
 ## Requirements
 

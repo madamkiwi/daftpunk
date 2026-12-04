@@ -32,6 +32,7 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/planner"
 	"github.com/madamkiwi/daftpunk/internal/progress"
 	"github.com/madamkiwi/daftpunk/internal/prompts"
+	"github.com/madamkiwi/daftpunk/internal/reports"
 	"github.com/madamkiwi/daftpunk/internal/review"
 	"github.com/madamkiwi/daftpunk/internal/runs"
 	"github.com/madamkiwi/daftpunk/internal/sessions"
@@ -75,6 +76,7 @@ type App struct {
 	Tools      *dispatch.Tools
 	Hooks      *dispatch.Hooks
 	Planner    *planner.Service
+	Reports    *reports.Service
 	// DispatcherKey signs dispatched workers' credentials.
 	DispatcherKey []byte
 	TicketStore   *tickets.Store
@@ -279,6 +281,9 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 		Git: a.Git, Tickets: a.Sync, TicketStore: a.TicketStore, Key: key, MCPURL: "http://" + cfg.Addr + "/mcp",
 		MCPKey: cfg.MCPAPIKey, DataDir: cfg.DataDir, Log: log}
 	a.Tools.Planner = a.Planner
+
+	// Project status updates: previewed any time, posted only when switched on and asked.
+	a.Reports = &reports.Service{Pool: a.Pool, Settings: a.Settings, GitHub: a.GhCli}
 
 	ok = true
 	return a, nil

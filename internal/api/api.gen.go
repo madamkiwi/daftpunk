@@ -98,6 +98,33 @@ func (e FindingSeverity) Valid() bool {
 	}
 }
 
+// Defines values for Health.
+const (
+	ATRISK   Health = "AT_RISK"
+	COMPLETE Health = "COMPLETE"
+	INACTIVE Health = "INACTIVE"
+	OFFTRACK Health = "OFF_TRACK"
+	ONTRACK  Health = "ON_TRACK"
+)
+
+// Valid indicates whether the value is a known member of the Health enum.
+func (e Health) Valid() bool {
+	switch e {
+	case ATRISK:
+		return true
+	case COMPLETE:
+		return true
+	case INACTIVE:
+		return true
+	case OFFTRACK:
+		return true
+	case ONTRACK:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NewTicketPriority.
 const (
 	NewTicketPriorityP0 NewTicketPriority = "P0"
@@ -386,6 +413,27 @@ func (e PlannerMessageRole) Valid() bool {
 	case PlannerMessageRolePlanner:
 		return true
 	case PlannerMessageRoleSystem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportState.
+const (
+	ReportStatePosted   ReportState = "posted"
+	ReportStateRejected ReportState = "rejected"
+	ReportStateUnknown  ReportState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ReportState enum.
+func (e ReportState) Valid() bool {
+	switch e {
+	case ReportStatePosted:
+		return true
+	case ReportStateRejected:
+		return true
+	case ReportStateUnknown:
 		return true
 	default:
 		return false
@@ -1252,6 +1300,9 @@ type GhStatus struct {
 	Version       *string    `json:"version,omitempty"`
 }
 
+// Health defines model for Health.
+type Health string
+
 // IntakeResult defines model for IntakeResult.
 type IntakeResult struct {
 	Feedback  *JobResult `json:"feedback,omitempty"`
@@ -1605,6 +1656,62 @@ type Prompt struct {
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
 }
 
+// Report defines model for Report.
+type Report struct {
+	Body      string      `json:"body"`
+	CreatedAt time.Time   `json:"createdAt"`
+	Error     string      `json:"error"`
+	Health    Health      `json:"health"`
+	Id        string      `json:"id"`
+	PostedAt  *time.Time  `json:"postedAt"`
+	Since     time.Time   `json:"since"`
+	State     ReportState `json:"state"`
+	Suggested Health      `json:"suggested"`
+	Until     time.Time   `json:"until"`
+}
+
+// ReportState defines model for Report.State.
+type ReportState string
+
+// ReportItem defines model for ReportItem.
+type ReportItem struct {
+	Detail   string `json:"detail"`
+	Ref      string `json:"ref"`
+	TicketId string `json:"ticketId"`
+	Title    string `json:"title"`
+	Url      string `json:"url"`
+}
+
+// ReportPreview defines model for ReportPreview.
+type ReportPreview struct {
+	Activity struct {
+		ByKind         map[string]int `json:"byKind"`
+		CostUsd        float64        `json:"costUsd"`
+		PhasesFinished int            `json:"phasesFinished"`
+		Runs           int            `json:"runs"`
+	} `json:"activity"`
+
+	// Body The Markdown that would be posted.
+	Body      string          `json:"body"`
+	ProjectId string          `json:"projectId"`
+	Reason    string          `json:"reason"`
+	Sections  []ReportSection `json:"sections"`
+
+	// Since The end of the last posted update
+	Since     time.Time `json:"since"`
+	Suggested Health    `json:"suggested"`
+	Until     time.Time `json:"until"`
+}
+
+// ReportSection defines model for ReportSection.
+type ReportSection struct {
+	Items []ReportItem `json:"items"`
+
+	// Key done, merged, in_review, open_prs, in_progress, blocked, feedback, or new
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
 // Review defines model for Review.
 type Review struct {
 	Attempts *int `json:"attempts,omitempty"`
@@ -1829,7 +1936,7 @@ type Settings struct {
 		WorkerId *string `json:"workerId,omitempty"`
 	} `json:"feedback,omitempty"`
 
-	// Github GitHub Issues and Projects sync. Reads only in this stage.
+	// Github GitHub Issues and Projects sync.
 	Github *struct {
 		// FileIssues File tickets created in daftpunk as issues and add them to the project, under your name. Off by default.
 		FileIssues *bool `json:"fileIssues,omitempty"`
@@ -1849,6 +1956,10 @@ type Settings struct {
 		SettingSources         *string `json:"settingSources,omitempty"`
 		StrictMcp              *bool   `json:"strictMcp,omitempty"`
 	} `json:"harness,omitempty"`
+	Reports *struct {
+		// PostStatusUpdates Let you post project status updates to the GitHub Project, under your name. Off by default; previews always work.
+		PostStatusUpdates *bool `json:"postStatusUpdates,omitempty"`
+	} `json:"reports,omitempty"`
 	Review *struct {
 		Concurrency *int `json:"concurrency,omitempty"`
 
@@ -2338,6 +2449,14 @@ type SendPlannerMessageJSONBody struct {
 	Body string `json:"body"`
 }
 
+// PostReportJSONBody defines parameters for PostReport.
+type PostReportJSONBody struct {
+	Health *Health `json:"health,omitempty"`
+
+	// Note Put at the top of the update.
+	Note *string `json:"note,omitempty"`
+}
+
 // OverridePromptJSONBody defines parameters for OverridePrompt.
 type OverridePromptJSONBody struct {
 	Body string `json:"body"`
@@ -2452,6 +2571,9 @@ type UpdateProjectJSONRequestBody = ProjectPatch
 // SendPlannerMessageJSONRequestBody defines body for SendPlannerMessage for application/json ContentType.
 type SendPlannerMessageJSONRequestBody SendPlannerMessageJSONBody
 
+// PostReportJSONRequestBody defines body for PostReport for application/json ContentType.
+type PostReportJSONRequestBody PostReportJSONBody
+
 // CreateTicketJSONRequestBody defines body for CreateTicket for application/json ContentType.
 type CreateTicketJSONRequestBody = NewTicket
 
@@ -2553,6 +2675,15 @@ type ServerInterface interface {
 	// SendPlannerMessage Send the planner a message; it answers in the background, one turn at a time
 	// (POST /projects/{projectId}/planner/messages)
 	SendPlannerMessage(w http.ResponseWriter, r *http.Request, projectId string)
+	// ListReports Status updates daftpunk posted or tried to post for this project, newest first
+	// (GET /projects/{projectId}/reports)
+	ListReports(w http.ResponseWriter, r *http.Request, projectId string)
+	// PostReport Build the status update now and post it to the GitHub Project
+	// (POST /projects/{projectId}/reports)
+	PostReport(w http.ResponseWriter, r *http.Request, projectId string)
+	// PreviewReport The status update as it would be posted now; posts nothing
+	// (GET /projects/{projectId}/reports/preview)
+	PreviewReport(w http.ResponseWriter, r *http.Request, projectId string)
 	// CreateTicket Create a ticket in daftpunk; it is filed as an issue when github.fileIssues is on
 	// (POST /projects/{projectId}/tickets)
 	CreateTicket(w http.ResponseWriter, r *http.Request, projectId string)
@@ -2565,6 +2696,9 @@ type ServerInterface interface {
 
 	// (PUT /prompts/{key})
 	OverridePrompt(w http.ResponseWriter, r *http.Request, key string)
+	// RetryReport Try again after a refusal or an unknown outcome; an update already posted is found by its marker
+	// (POST /reports/{reportId}/retry)
+	RetryReport(w http.ResponseWriter, r *http.Request, reportId string)
 
 	// (GET /reviews)
 	ListReviews(w http.ResponseWriter, r *http.Request, params ListReviewsParams)
@@ -3054,6 +3188,84 @@ func (siw *ServerInterfaceWrapper) SendPlannerMessage(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListReports operation middleware
+func (siw *ServerInterfaceWrapper) ListReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReports(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostReport operation middleware
+func (siw *ServerInterfaceWrapper) PostReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostReport(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewReport operation middleware
+func (siw *ServerInterfaceWrapper) PreviewReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", r.PathValue("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewReport(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateTicket operation middleware
 func (siw *ServerInterfaceWrapper) CreateTicket(w http.ResponseWriter, r *http.Request) {
 
@@ -3137,6 +3349,32 @@ func (siw *ServerInterfaceWrapper) OverridePrompt(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OverridePrompt(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryReport operation middleware
+func (siw *ServerInterfaceWrapper) RetryReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "reportId" -------------
+	var reportId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reportId", r.PathValue("reportId"), &reportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reportId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryReport(w, r, reportId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4605,6 +4843,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tickets/{ticketId}/file", wrapper.RetryFiling)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{projectId}/planner", wrapper.GetPlanner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{projectId}/planner/messages", wrapper.SendPlannerMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{projectId}/reports", wrapper.ListReports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects/{projectId}/reports", wrapper.PostReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{projectId}/reports/preview", wrapper.PreviewReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/reports/{reportId}/retry", wrapper.RetryReport)
 
 	return m
 }

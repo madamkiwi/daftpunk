@@ -25,6 +25,14 @@ type Settings struct {
 	Delivery        DeliverySettings  `json:"delivery"`
 	GitHub          GitHubSettings    `json:"github"`
 	Dispatch        DispatchSettings  `json:"dispatch"`
+	Reports         ReportSettings    `json:"reports"`
+}
+
+// ReportSettings controls the reports daftpunk posts to GitHub. Reports can always be previewed.
+type ReportSettings struct {
+	// PostStatusUpdates lets the operator post a project status update to the GitHub Project,
+	// under their name. Off by default.
+	PostStatusUpdates bool `json:"postStatusUpdates"`
 }
 
 // DispatchSettings controls the dispatcher, which runs Claude Code workers on ticket phases.

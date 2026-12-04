@@ -984,6 +984,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** Status updates daftpunk posted or tried to post for this project, newest first */
+        get: operations["listReports"];
+        put?: never;
+        /**
+         * Build the status update now and post it to the GitHub Project
+         * @description Needs reports.postStatusUpdates. Health defaults to the suggested value.
+         */
+        post: operations["postReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/reports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** The status update as it would be posted now; posts nothing */
+        get: operations["previewReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{reportId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try again after a refusal or an unknown outcome; an update already posted is found by its marker */
+        post: operations["retryReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1129,7 +1190,11 @@ export interface components {
                 maxExits?: number;
                 runMinutes?: number;
             };
-            /** @description GitHub Issues and Projects sync. Reads only in this stage. */
+            reports?: {
+                /** @description Let you post project status updates to the GitHub Project, under your name. Off by default; previews always work. */
+                postStatusUpdates?: boolean;
+            };
+            /** @description GitHub Issues and Projects sync. */
             github?: {
                 /** @description GitHub Projects to follow. Each becomes a project with dispatch off. */
                 projects?: components["schemas"]["ProjectRef"][];
@@ -1523,6 +1588,62 @@ export interface components {
             busy: boolean;
             messages: components["schemas"]["PlannerMessage"][];
             runs: components["schemas"]["PlannerRun"][];
+        };
+        /** @enum {string} */
+        Health: "ON_TRACK" | "AT_RISK" | "OFF_TRACK" | "INACTIVE" | "COMPLETE";
+        ReportItem: {
+            ticketId: string;
+            ref: string;
+            title: string;
+            url: string;
+            detail: string;
+        };
+        ReportSection: {
+            /** @description done, merged, in_review, open_prs, in_progress, blocked, feedback, or new */
+            key: string;
+            title: string;
+            items: components["schemas"]["ReportItem"][];
+        };
+        ReportPreview: {
+            projectId: string;
+            /**
+             * Format: date-time
+             * @description The end of the last posted update
+             */
+            since: string;
+            /** Format: date-time */
+            until: string;
+            suggested: components["schemas"]["Health"];
+            reason: string;
+            sections: components["schemas"]["ReportSection"][];
+            activity: {
+                runs: number;
+                byKind: {
+                    [key: string]: number;
+                };
+                /** Format: double */
+                costUsd: number;
+                phasesFinished: number;
+            };
+            /** @description The Markdown that would be posted. */
+            body: string;
+        };
+        Report: {
+            id: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until: string;
+            health: components["schemas"]["Health"];
+            suggested: components["schemas"]["Health"];
+            body: string;
+            /** @enum {string} */
+            state: "posted" | "rejected" | "unknown";
+            error: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            postedAt: string | null;
         };
         WorkerInput: {
             name: string;
@@ -3417,6 +3538,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlannerView"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"][];
+                };
+            };
+        };
+    };
+    postReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    health?: components["schemas"]["Health"];
+                    /** @description Put at the top of the update. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The report, posted or with the reason it was not */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    previewReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPreview"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    retryReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
                 };
             };
             400: components["responses"]["Invalid"];
