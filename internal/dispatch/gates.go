@@ -158,8 +158,17 @@ func (d *Dispatcher) gate(ctx context.Context, s step) (bool, error) {
 			case reason != "":
 				waits = append(waits, reason)
 			case len(failing) > 0:
-				return true, d.Engine.Fail(ctx, s.ticket, s.attempt, "checks failed on "+shortSHA(pr.Head.SHA)+": "+strings.Join(failing, ", "),
-					tickets.SourceDispatcher)
+				// Review bots often report a failing check along with their comments, so the worker
+				// gets the comments on this same trip back. A read failure only loses the comments.
+				msg := "checks failed on " + shortSHA(pr.Head.SHA) + ": " + strings.Join(failing, ", ")
+				n, cerr := d.recordReviewComments(ctx, s, pr)
+				if cerr != nil {
+					d.log().Warn("dispatch: reading review comments failed", "ticket", s.ticket, "error", cerr)
+				}
+				if n > 0 {
+					msg += fmt.Sprintf(" (%d unresolved review comment(s) sent with it)", n)
+				}
+				return true, d.Engine.Fail(ctx, s.ticket, s.attempt, msg, tickets.SourceDispatcher)
 			}
 			if reason != "" || len(failing) > 0 {
 				break

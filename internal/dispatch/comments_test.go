@@ -97,3 +97,25 @@ func TestReviewCommentsAreIgnoredWhileTheSettingIsOff(t *testing.T) {
 		t.Fatalf("the setting is off, yet the ticket went back: %+v", en.ticket(id))
 	}
 }
+
+// Review bots often fail a check and comment together. The comments travel with the retry that the
+// failing check causes, and the head is not sent back a second time for them.
+func TestFailingCheckCarriesTheReviewComments(t *testing.T) {
+	en := setup(t)
+	gh := withGitHub(en, true, false)
+	en.addressComments(true)
+	id := en.started(1, "Fast Track")
+	en.implement(id)
+
+	gh.checks = []ghcli.Check{{Name: "Greptile Review", State: "failure"}}
+	gh.threads = []ghcli.ReviewThread{greptileThread()}
+	args, _, _ := en.worker([]string{"claim\t{}", "submit\t{\"summary\":\"Fixed\"}"}, nil)
+	en.dispatch()
+
+	if en.jumps(id) != 1 || len(en.events(id, "review_comments_sent")) != 1 {
+		t.Fatalf("one trip back, with the comments recorded: %d", en.jumps(id))
+	}
+	if brief := read(t, args); !strings.Contains(brief, "Possible nil dereference") || strings.Contains(brief, "delete everything") {
+		t.Fatalf("the brief carries the cleaned comment:\n%s", brief)
+	}
+}
