@@ -159,3 +159,80 @@ func (c *Client) MergePR(ctx context.Context, owner, repo string, number int, sh
 	return c.send(ctx, "PUT", fmt.Sprintf("repos/%s/%s/pulls/%d/merge", owner, repo, number),
 		map[string]string{"merge_method": "squash", "sha": sha, "commit_title": title}, nil)
 }
+
+// ReviewThread is one review thread on a pull request, described by its first comment.
+type ReviewThread struct {
+	Resolved bool
+	Outdated bool
+	Author   string
+	Path     string
+	Line     int
+	Body     string
+}
+
+const reviewThreadsQuery = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved isOutdated path line originalLine comments(first: 1) { nodes { body author { login } } } }
+      }
+    }
+  }
+}`
+
+// ReviewThreads pages through every review thread on a pull request. Any failure returns an error,
+// so a caller never acts on a partial list.
+func (c *Client) ReviewThreads(ctx context.Context, owner, repo string, number int) ([]ReviewThread, error) {
+	out, err := c.run(ctx, "api", "graphql", "--paginate", "-f", "query="+reviewThreadsQuery,
+		"-F", "owner="+owner, "-F", "name="+repo, "-F", fmt.Sprintf("number=%d", number))
+	if err != nil {
+		return nil, fmt.Errorf("fetch review threads: %w", err)
+	}
+	type page struct {
+		Data struct {
+			Repository struct {
+				PullRequest struct {
+					ReviewThreads struct {
+						Nodes []struct {
+							IsResolved   bool   `json:"isResolved"`
+							IsOutdated   bool   `json:"isOutdated"`
+							Path         string `json:"path"`
+							Line         *int   `json:"line"`
+							OriginalLine *int   `json:"originalLine"`
+							Comments     struct {
+								Nodes []struct {
+									Body   string `json:"body"`
+									Author *struct {
+										Login string `json:"login"`
+									} `json:"author"`
+								} `json:"nodes"`
+							} `json:"comments"`
+						} `json:"nodes"`
+					} `json:"reviewThreads"`
+				} `json:"pullRequest"`
+			} `json:"repository"`
+		} `json:"data"`
+	}
+	threads := []ReviewThread{}
+	if err := decodeStream(out, func(p page) {
+		for _, n := range p.Data.Repository.PullRequest.ReviewThreads.Nodes {
+			t := ReviewThread{Resolved: n.IsResolved, Outdated: n.IsOutdated, Path: n.Path}
+			if n.Line != nil {
+				t.Line = *n.Line
+			} else if n.OriginalLine != nil {
+				t.Line = *n.OriginalLine
+			}
+			if len(n.Comments.Nodes) > 0 {
+				t.Body = n.Comments.Nodes[0].Body
+				if a := n.Comments.Nodes[0].Author; a != nil {
+					t.Author = a.Login
+				}
+			}
+			threads = append(threads, t)
+		}
+	}); err != nil {
+		return nil, fmt.Errorf("decode review threads: %w", err)
+	}
+	return threads, nil
+}

@@ -54,6 +54,14 @@ type DispatchSettings struct {
 	// MaxExits is how many times a worker may exit without submitting before the ticket waits
 	// for the operator.
 	MaxExits int `json:"maxExits"`
+	// AddressReviewComments sends a ticket back to its implement phase, once per pull request head,
+	// when the pull request has unresolved review threads from ReviewCommentAuthors. The worker
+	// gets the comments as untrusted evidence. Daftpunk never replies to or resolves a thread.
+	// Off by default.
+	AddressReviewComments bool `json:"addressReviewComments"`
+	// ReviewCommentAuthors are the GitHub logins whose threads are sent back, such as
+	// "greptile-apps[bot]". Add a person's login to include that reviewer.
+	ReviewCommentAuthors []string `json:"reviewCommentAuthors"`
 	// RunMinutes caps one worker run. It stays under the worker credential's one-hour life.
 	RunMinutes int `json:"runMinutes"`
 }
@@ -195,7 +203,8 @@ func (d Defaults) settings() Settings {
 		TaskAssignments: ta,
 		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
 		GitHub:          GitHubSettings{Projects: []ProjectRef{}, PollSeconds: 60},
-		Dispatch:        DispatchSettings{Concurrency: 2, LeaseSeconds: 120, MaxExits: 3, RunMinutes: 50},
+		Dispatch: DispatchSettings{Concurrency: 2, LeaseSeconds: 120, MaxExits: 3, RunMinutes: 50,
+			ReviewCommentAuthors: []string{"greptile-apps[bot]"}},
 	}
 }
 
@@ -393,6 +402,7 @@ func clone(s Settings) Settings {
 	s.TaskAssignments = ta
 	s.GitHub.Projects = append([]ProjectRef{}, s.GitHub.Projects...)
 	s.Review.Intake.Repos = append([]string(nil), s.Review.Intake.Repos...)
+	s.Dispatch.ReviewCommentAuthors = append([]string(nil), s.Dispatch.ReviewCommentAuthors...)
 	return s
 }
 

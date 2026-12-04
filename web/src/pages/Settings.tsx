@@ -411,6 +411,10 @@ function Dispatch() {
             <input type="checkbox" checked={!!d.merge} onChange={(e) => save.mutate({ merge: e.target.checked })} className="accent-[#3ef08f]" />
             Merge
           </label>
+          <label className="flex items-center gap-1.5" title="When a pull request has unresolved review threads from the authors listed in dispatch.reviewCommentAuthors (greptile-apps[bot] by default), send the ticket back to its worker once per head commit. Daftpunk never replies to or resolves threads.">
+            <input type="checkbox" checked={!!d.addressReviewComments} onChange={(e) => save.mutate({ addressReviewComments: e.target.checked })} className="accent-[#3ef08f]" />
+            Address review comments
+          </label>
           {(d.publish || d.merge) && <span className="text-[11px] text-amber-200/80">Writes to GitHub under your name.</span>}
           <span className="text-white/40">A worker that stops {d.maxExits} times without submitting asks you what to do.</span>
           <button className="btn ml-auto" disabled={run.isPending} onClick={() => run.mutate()}>
