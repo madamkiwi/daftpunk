@@ -411,7 +411,7 @@ paths:
       summary: Live update stream (server-sent events)
       description: |
         One connection per browser. Each event is named "topics" and its data is a comma-separated
-        list of topic names (feedback, reviews, runs, sessions, settings, tickets) whose data changed. Events
+        list of topic names (feedback, planner, reviews, runs, sessions, settings, tickets) whose data changed. Events
         never carry data and there is no replay; on reconnect, refetch what is shown. A comment line
         is sent every 25 seconds to keep the connection open.
       responses:
@@ -855,6 +855,43 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/TicketDetailResponse" }
         "400": { $ref: "#/components/responses/Invalid" }
+  /projects/{projectId}/planner:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getPlanner
+      summary: The project's planning conversation, with the planner's runs and their actions returned separately
+      responses:
+        "200":
+          description: The conversation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlannerView" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/planner/messages:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: sendPlannerMessage
+      summary: Send the planner a message; it answers in the background, one turn at a time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        "202":
+          description: The conversation, with the planner now answering
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlannerView" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 components:
   responses:
     Invalid:
@@ -1350,6 +1387,49 @@ components:
         acceptanceTest: { type: string }
         priority: { type: string, enum: [P0, P1, P2, P3] }
         type: { type: string }
+    PlannerMessage:
+      type: object
+      required: [id, role, body, turn, runId, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        role: { type: string, enum: [operator, planner, system] }
+        body: { type: string }
+        turn: { type: string }
+        runId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    PlannerAction:
+      type: object
+      required: [id, kind, ticketId, workStreamId, detail, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, description: "ticket_created, ticket_updated, work_stream_created, or work_stream_updated" }
+        ticketId: { type: string, nullable: true }
+        workStreamId: { type: string, nullable: true }
+        detail: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+    PlannerRun:
+      type: object
+      required: [id, turn, status, model, costUsd, turns, error, startedAt, finishedAt, actions]
+      properties:
+        id: { type: string }
+        turn: { type: string }
+        status: { type: string }
+        model: { type: string }
+        costUsd: { type: number, format: double }
+        turns: { type: integer }
+        error: { type: string }
+        startedAt: { type: string, format: date-time, nullable: true }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        actions: { type: array, items: { $ref: "#/components/schemas/PlannerAction" } }
+    PlannerView:
+      type: object
+      required: [projectId, conversation, busy, messages, runs]
+      properties:
+        projectId: { type: string }
+        conversation: { type: string }
+        busy: { type: boolean, description: The planner is answering. }
+        messages: { type: array, items: { $ref: "#/components/schemas/PlannerMessage" } }
+        runs: { type: array, items: { $ref: "#/components/schemas/PlannerRun" } }
     WorkerInput:
       type: object
       required: [name, model]

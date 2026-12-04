@@ -4,7 +4,7 @@ import { useLiveStatus } from "../live";
 import { Tray, useOverview } from "./Tray";
 
 const nav: { to: string; label: string; ready?: boolean }[] = [
-  { to: "/command-center", label: "Command center" },
+  { to: "/command-center", label: "Command center", ready: true },
   { to: "/tickets", label: "Tickets", ready: true },
   { to: "/workflows", label: "Workflows", ready: true },
   { to: "/reviews", label: "Code reviews", ready: true },

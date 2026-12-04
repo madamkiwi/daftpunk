@@ -17,14 +17,18 @@ import (
 	"time"
 )
 
-// Claims bind a worker credential to one ticket, project, role, and phase attempt.
+// Claims bind a worker credential to one ticket, project, role, and phase attempt. A planner
+// credential is bound instead to one project, conversation, and turn (kept in Attempt).
 type Claims struct {
-	Ticket   string `json:"ticket"`
-	Project  string `json:"project"`
-	Role     string `json:"role"`
-	TaskType string `json:"taskType"`
-	Attempt  string `json:"attempt"`
-	Expires  int64  `json:"exp"`
+	// Kind is "planner" for a command center turn, otherwise a dispatched worker.
+	Kind         string `json:"kind,omitempty"`
+	Conversation string `json:"conversation,omitempty"`
+	Ticket       string `json:"ticket"`
+	Project      string `json:"project"`
+	Role         string `json:"role"`
+	TaskType     string `json:"taskType"`
+	Attempt      string `json:"attempt"`
+	Expires      int64  `json:"exp"`
 }
 
 // CredentialLife is how long a worker credential is valid.
@@ -59,7 +63,8 @@ func Verify(key []byte, token string, now time.Time) (Claims, error) {
 	if !hmac.Equal(sig, mac.Sum(nil)) {
 		return c, ErrBadCredential
 	}
-	if err := json.Unmarshal(body, &c); err != nil || c.Ticket == "" || c.Attempt == "" {
+	if err := json.Unmarshal(body, &c); err != nil || c.Attempt == "" || (c.Ticket == "" && c.Kind != "planner") ||
+		(c.Kind == "planner" && c.Conversation == "") {
 		return c, ErrBadCredential
 	}
 	if now.Unix() >= c.Expires {

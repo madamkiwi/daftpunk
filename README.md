@@ -161,7 +161,19 @@ Before building a later stage, read its section in `docs/design-rules.md`.
    - Moving the Status field, commenting on submissions, closing issues, and writing dependencies
      are not built; each would get its own switch.
 
-The command center (stage 9b) and reports (stage 9c) come next.
+   **Command center** (second part of stage 9).
+   - One planning conversation per followed project, on the Command center page. Each message
+     starts a turn: a read-only planner reads the project's primary repository in a fresh
+     detached workspace (removed afterwards) and plans through its own tools: list and read
+     tickets, create and update tickets, and create and update work streams. It never
+     implements, and the tickets it creates stay in daftpunk until filing is on.
+   - One turn runs at a time per conversation. The planner's credential works only for its
+     turn and only on its project's tickets and work streams.
+   - Messages, and the planner's runs with the actions each took, are stored separately and
+     returned together. A restart clears a turn that was running and says so in the
+     conversation.
+
+Reports (stage 9c) come next.
 
 ## Requirements
 

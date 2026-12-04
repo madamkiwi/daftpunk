@@ -10,6 +10,7 @@
 #   FAKE_CLAUDE_TOUCH   file name to create in the working directory before the tool calls
 #   FAKE_CLAUDE_COMMIT  1 to commit everything in the working directory before the tool calls
 #   FAKE_CLAUDE_GIT     the git to commit with (default: git on PATH)
+#   FAKE_CLAUDE_REPLY   when set, the built-in result's structured output is {"reply": <this text>}
 #   FAKE_CLAUDE_MCP_CALLS  file of daftpunk tool calls to make, one per line: <tool><TAB><JSON arguments>.
 #                       The tool endpoint address and headers are read from the --mcp-config file;
 #                       each answer is appended to FAKE_CLAUDE_MCP_LOG.
@@ -93,7 +94,9 @@ else
   emit '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"file body"}]},"session_id":"'"$sid"'"}'
   emit '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":'"$resets"',"rateLimitType":"five_hour","overageStatus":"allowed","isUsingOverage":'"$overage"',"unifiedWindows":{"five_hour":{"utilization":'"$util"',"resetsAt":'"$resets"',"status":"allowed"},"seven_day":{"utilization":0.1,"resetsAt":'"$((resets + 86400))"',"status":"allowed"}}},"session_id":"'"$sid"'"}'
   emit '{"type":"assistant","message":{"id":"msg_2","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t2","name":"StructuredOutput","input":{"ok":true}}],"usage":{"input_tokens":3,"output_tokens":7}},"session_id":"'"$sid"'"}'
-  emit '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"result":"{\"ok\":true}","structured_output":{"ok":true,"summary":"fake"},"usage":{"input_tokens":13,"output_tokens":12,"cache_read_input_tokens":100,"cache_creation_input_tokens":50},"total_cost_usd":0.0123,"session_id":"'"$sid"'"}'
+  structured='{"ok":true,"summary":"fake"}'
+  if [[ -n "${FAKE_CLAUDE_REPLY:-}" ]]; then structured="{\"reply\":\"${FAKE_CLAUDE_REPLY}\"}"; fi
+  emit '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"result":"{\"ok\":true}","structured_output":'"$structured"',"usage":{"input_tokens":13,"output_tokens":12,"cache_read_input_tokens":100,"cache_creation_input_tokens":50},"total_cost_usd":0.0123,"session_id":"'"$sid"'"}'
 fi
 
 exit "${FAKE_CLAUDE_EXIT:-0}"

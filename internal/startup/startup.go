@@ -29,6 +29,7 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/ghsync"
 	"github.com/madamkiwi/daftpunk/internal/gitx"
 	"github.com/madamkiwi/daftpunk/internal/harness"
+	"github.com/madamkiwi/daftpunk/internal/planner"
 	"github.com/madamkiwi/daftpunk/internal/progress"
 	"github.com/madamkiwi/daftpunk/internal/prompts"
 	"github.com/madamkiwi/daftpunk/internal/review"
@@ -73,6 +74,7 @@ type App struct {
 	Dispatcher *dispatch.Dispatcher
 	Tools      *dispatch.Tools
 	Hooks      *dispatch.Hooks
+	Planner    *planner.Service
 	// DispatcherKey signs dispatched workers' credentials.
 	DispatcherKey []byte
 	TicketStore   *tickets.Store
@@ -108,6 +110,10 @@ func (a *App) recoverers() []Recoverer {
 			if requeued > 0 {
 				a.Log.Info("interrupted reviews queued again", "count", requeued)
 			}
+			return err
+		}},
+		{"planner", func(ctx context.Context, a *App) error {
+			_, err := planner.Recover(ctx, a.Pool)
 			return err
 		}},
 		// Phases whose worker died with the server go back in the queue. Settings are not loaded
@@ -268,6 +274,12 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	// GitHub Projects sync, read-only. It starts with the other background work.
 	a.Sync = &ghsync.Service{Pool: a.Pool, Gh: a.GhCli, Out: a.GhCli, Settings: a.Settings, Log: log}
 
+	// The command center. Planner turns report through the same tool endpoint as workers.
+	a.Planner = &planner.Service{Pool: a.Pool, Runs: a.Runs, Workers: a.Workers, Settings: a.Settings, Prompts: a.Prompts,
+		Git: a.Git, Tickets: a.Sync, TicketStore: a.TicketStore, Key: key, MCPURL: "http://" + cfg.Addr + "/mcp",
+		MCPKey: cfg.MCPAPIKey, DataDir: cfg.DataDir, Log: log}
+	a.Tools.Planner = a.Planner
+
 	ok = true
 	return a, nil
 }
@@ -282,6 +294,7 @@ func (a *App) StartBackground(ctx context.Context) {
 	a.Sessions.Start(bctx)
 	a.Sync.Start(bctx)
 	a.Dispatcher.Start(bctx)
+	a.Planner.Start(bctx)
 	a.Activity.Start(bctx, &a.background)
 	a.background.Add(1)
 	go func() {
@@ -306,6 +319,9 @@ func (a *App) Close() {
 		a.stopBackground()
 	}
 	a.background.Wait()
+	if a.Planner != nil {
+		a.Planner.Stop()
+	}
 	if a.Dispatcher != nil {
 		a.Dispatcher.Stop()
 	}

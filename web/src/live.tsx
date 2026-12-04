@@ -7,10 +7,11 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 // discards text the operator is typing.
 const topicQueries: Record<string, string[]> = {
   reviews: ["reviews", "overview"],
-  runs: ["runs", "overview", "reviews"],
+  runs: ["runs", "overview", "reviews", "planner"],
   feedback: ["feedback", "overview"],
   sessions: ["sessions"],
   settings: ["settings", "overview", "projects", "sync"],
+  planner: ["planner", "tickets"],
   tickets: ["tickets", "projects", "sync", "workflows", "overview", "work-streams"],
 };
 
