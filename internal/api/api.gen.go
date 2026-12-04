@@ -1940,6 +1940,12 @@ type Settings struct {
 		// ReviewCommentAuthors GitHub logins whose review threads are sent back, such as greptile-apps[bot].
 		ReviewCommentAuthors *[]string `json:"reviewCommentAuthors,omitempty"`
 		RunMinutes           *int      `json:"runMinutes,omitempty"`
+
+		// SetupCommands Maps "owner/repo" to a command and its arguments, run once by the server in a ticket's new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs.
+		SetupCommands *map[string][]string `json:"setupCommands,omitempty"`
+
+		// SetupMinutes Time limit for one setup command.
+		SetupMinutes *int `json:"setupMinutes,omitempty"`
 	} `json:"dispatch,omitempty"`
 	Feedback *struct {
 		// Watch List new reviews on the operator's own pull requests. Reads only.

@@ -279,6 +279,7 @@ const eventText: Record<string, string> = {
   pushed: "pushed the branch",
   pull_request_opened: "opened the pull request",
   publish_failed: "publishing failed",
+  worktree_setup: "ran the repository setup command in the new worktree",
   branch_updated: "brought the branch up to date",
   branch_synced: "brought in new commits from the pull request branch",
   branch_sync_conflict: "new commits on the pull request branch conflict; the worker was told to rebase",
@@ -314,6 +315,11 @@ export function History({ id, updatedAt }: { id: string; updatedAt: string }) {
             )}
             {typeof e.detail.phase === "string" && <span className="font-mono text-[11px] text-white/45">{e.detail.phase}</span>}
             {typeof e.detail.reason === "string" && <span className="text-white/40">{e.detail.reason}</span>}
+            {e.kind === "worktree_setup" && (
+              <span className={e.detail.ok ? "text-white/55" : "text-red-300/80"}>
+                {e.detail.ok ? "succeeded" : "failed"} in {(Number(e.detail.milliseconds ?? 0) / 1000).toFixed(1)}s
+              </span>
+            )}
             {typeof e.detail.message === "string" && <span className="text-white/55">{e.detail.message}</span>}
             <span className="text-[11px] text-white/30">by {e.source}</span>
           </li>

@@ -1122,6 +1122,11 @@ components:
             addressReviewComments: { type: boolean, description: "Send a ticket back to its worker, once per pull request head, when the pull request has unresolved review threads from the listed authors. Daftpunk never replies to or resolves threads. Off by default." }
             reviewCommentAuthors: { type: array, items: { type: string }, description: "GitHub logins whose review threads are sent back, such as greptile-apps[bot]." }
             runMinutes: { type: integer, minimum: 1, maximum: 55 }
+            setupCommands:
+              type: object
+              description: 'Maps "owner/repo" to a command and its arguments, run once by the server in a ticket''s new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs.'
+              additionalProperties: { type: array, items: { type: string } }
+            setupMinutes: { type: integer, minimum: 1, maximum: 60, description: Time limit for one setup command. }
         reports:
           type: object
           properties:

@@ -64,6 +64,13 @@ type DispatchSettings struct {
 	ReviewCommentAuthors []string `json:"reviewCommentAuthors"`
 	// RunMinutes caps one worker run. It stays under the worker credential's one-hour life.
 	RunMinutes int `json:"runMinutes"`
+	// SetupCommands maps "owner/repo" to a command and its arguments (for example
+	// ["pnpm", "install", "--frozen-lockfile"]). The server runs it once in a ticket's new
+	// worktree, in its own environment, so workers start with dependencies installed. A
+	// repository with no entry, or an empty one, runs nothing, which is the default.
+	SetupCommands map[string][]string `json:"setupCommands"`
+	// SetupMinutes caps one setup command.
+	SetupMinutes int `json:"setupMinutes"`
 }
 
 // GitHubSettings controls the GitHub Issues and Projects sync. It only reads in this stage.
@@ -203,7 +210,7 @@ func (d Defaults) settings() Settings {
 		TaskAssignments: ta,
 		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
 		GitHub:          GitHubSettings{Projects: []ProjectRef{}, PollSeconds: 60},
-		Dispatch: DispatchSettings{Concurrency: 2, LeaseSeconds: 120, MaxExits: 3, RunMinutes: 50,
+		Dispatch: DispatchSettings{Concurrency: 2, LeaseSeconds: 120, MaxExits: 3, RunMinutes: 50, SetupMinutes: 10,
 			ReviewCommentAuthors: []string{"greptile-apps[bot]"}},
 	}
 }
@@ -261,6 +268,16 @@ func (s Settings) Validate() error {
 	}
 	if s.Dispatch.RunMinutes < 1 || s.Dispatch.RunMinutes > 55 {
 		problems = append(problems, "dispatch.runMinutes must be between 1 and 55, under the one-hour worker credential")
+	}
+	if s.Dispatch.SetupMinutes < 1 || s.Dispatch.SetupMinutes > 60 {
+		problems = append(problems, "dispatch.setupMinutes must be between 1 and 60")
+	}
+	for repo, cmd := range s.Dispatch.SetupCommands {
+		if parts := strings.Split(repo, "/"); len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			problems = append(problems, fmt.Sprintf("dispatch.setupCommands: %q is not owner/repo", repo))
+		} else if len(cmd) > 0 && strings.TrimSpace(cmd[0]) == "" {
+			problems = append(problems, fmt.Sprintf("dispatch.setupCommands: the command for %s is empty", repo))
+		}
 	}
 	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
 		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)
@@ -403,6 +420,11 @@ func clone(s Settings) Settings {
 	s.GitHub.Projects = append([]ProjectRef{}, s.GitHub.Projects...)
 	s.Review.Intake.Repos = append([]string(nil), s.Review.Intake.Repos...)
 	s.Dispatch.ReviewCommentAuthors = append([]string(nil), s.Dispatch.ReviewCommentAuthors...)
+	sc := make(map[string][]string, len(s.Dispatch.SetupCommands))
+	for k, v := range s.Dispatch.SetupCommands {
+		sc[k] = append([]string(nil), v...)
+	}
+	s.Dispatch.SetupCommands = sc
 	return s
 }
 

@@ -1193,6 +1193,12 @@ export interface components {
                 /** @description GitHub logins whose review threads are sent back, such as greptile-apps[bot]. */
                 reviewCommentAuthors?: string[];
                 runMinutes?: number;
+                /** @description Maps "owner/repo" to a command and its arguments, run once by the server in a ticket's new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs. */
+                setupCommands?: {
+                    [key: string]: string[];
+                };
+                /** @description Time limit for one setup command. */
+                setupMinutes?: number;
             };
             reports?: {
                 /** @description Let you post project status updates to the GitHub Project, under your name. Off by default; previews always work. */
