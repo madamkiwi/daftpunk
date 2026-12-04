@@ -292,6 +292,23 @@ function FileIssuesSwitch() {
   );
 }
 
+// PostUpdatesSwitch lets the operator post project status updates. Off by default.
+function PostUpdatesSwitch() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const on = !!settings.data?.settings?.reports?.postStatusUpdates;
+  const save = useMutation({
+    mutationFn: (postStatusUpdates: boolean) => unwrap(api.PATCH("/settings", { body: { reports: { postStatusUpdates } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-white/75" title="Let you post status updates to a GitHub Project, under your name, from the Status updates page.">
+      <input type="checkbox" checked={on} onChange={(e) => save.mutate(e.target.checked)} className="accent-[#3ef08f]" />
+      Allow posting status updates
+    </label>
+  );
+}
+
 function GitHubProjects() {
   const qc = useQueryClient();
   const f = useFollowed();
@@ -317,6 +334,7 @@ function GitHubProjects() {
           Followed projects are read every minute. Their issues become tickets. Nothing is written to GitHub unless you turn filing on.
         </span>
         <FileIssuesSwitch />
+        <PostUpdatesSwitch />
         <button className="btn ml-auto" disabled={run.isPending || f.followed.length === 0} onClick={() => run.mutate()}>
           {run.isPending ? "Reading…" : "Sync now"}
         </button>

@@ -109,3 +109,39 @@ func temporary(err error) bool {
 	m := strings.ToLower(err.Error())
 	return strings.Contains(m, "temporary conflict") || strings.Contains(m, "please try again")
 }
+
+// StatusUpdate is one status update on a project.
+type StatusUpdate struct {
+	ID   string `json:"id"`
+	Body string `json:"body"`
+}
+
+// RecentStatusUpdates returns a project's most recent status updates, newest first.
+func (c *Client) RecentStatusUpdates(ctx context.Context, projectID string) ([]StatusUpdate, error) {
+	var d struct {
+		Node struct {
+			StatusUpdates struct {
+				Nodes []StatusUpdate `json:"nodes"`
+			} `json:"statusUpdates"`
+		} `json:"node"`
+	}
+	err := c.query(ctx, `query($id: ID!) { node(id: $id) { ... on ProjectV2 {
+  statusUpdates(first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { id body } } } } }`,
+		map[string]any{"id": projectID}, &d)
+	return d.Node.StatusUpdates.Nodes, err
+}
+
+// CreateStatusUpdate posts a status update on a project.
+func (c *Client) CreateStatusUpdate(ctx context.Context, projectID, body, status, startDate string) (string, error) {
+	var d struct {
+		Create struct {
+			StatusUpdate struct {
+				ID string `json:"id"`
+			} `json:"statusUpdate"`
+		} `json:"createProjectV2StatusUpdate"`
+	}
+	err := c.mutate(ctx, `mutation($project: ID!, $body: String!, $status: ProjectV2StatusUpdateStatus!, $start: Date!) {
+  createProjectV2StatusUpdate(input: {projectId: $project, body: $body, status: $status, startDate: $start}) { statusUpdate { id } } }`,
+		map[string]string{"project": projectID, "body": body, "status": status, "start": startDate}, &d)
+	return d.Create.StatusUpdate.ID, err
+}

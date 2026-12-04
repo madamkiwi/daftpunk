@@ -892,6 +892,68 @@ paths:
         "400": { $ref: "#/components/responses/Invalid" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /projects/{projectId}/reports:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listReports
+      summary: Status updates daftpunk posted or tried to post for this project, newest first
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Report" } }
+    post:
+      operationId: postReport
+      summary: Build the status update now and post it to the GitHub Project
+      description: Needs reports.postStatusUpdates. Health defaults to the suggested value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                health: { $ref: "#/components/schemas/Health" }
+                note: { type: string, description: Put at the top of the update. }
+      responses:
+        "201":
+          description: The report, posted or with the reason it was not
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /projects/{projectId}/reports/preview:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: previewReport
+      summary: The status update as it would be posted now; posts nothing
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportPreview" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /reports/{reportId}/retry:
+    parameters:
+      - { name: reportId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: retryReport
+      summary: Try again after a refusal or an unknown outcome; an update already posted is found by its marker
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 components:
   responses:
     Invalid:
@@ -1058,9 +1120,13 @@ components:
             leaseSeconds: { type: integer, minimum: 30, maximum: 600 }
             maxExits: { type: integer, minimum: 1, description: Exits without submitting before the ticket waits for you. }
             runMinutes: { type: integer, minimum: 1, maximum: 55 }
+        reports:
+          type: object
+          properties:
+            postStatusUpdates: { type: boolean, description: "Let you post project status updates to the GitHub Project, under your name. Off by default; previews always work." }
         github:
           type: object
-          description: GitHub Issues and Projects sync. Reads only in this stage.
+          description: GitHub Issues and Projects sync.
           properties:
             projects:
               type: array
@@ -1430,6 +1496,58 @@ components:
         busy: { type: boolean, description: The planner is answering. }
         messages: { type: array, items: { $ref: "#/components/schemas/PlannerMessage" } }
         runs: { type: array, items: { $ref: "#/components/schemas/PlannerRun" } }
+    Health:
+      type: string
+      enum: [ON_TRACK, AT_RISK, OFF_TRACK, INACTIVE, COMPLETE]
+    ReportItem:
+      type: object
+      required: [ticketId, ref, title, url, detail]
+      properties:
+        ticketId: { type: string }
+        ref: { type: string }
+        title: { type: string }
+        url: { type: string }
+        detail: { type: string }
+    ReportSection:
+      type: object
+      required: [key, title, items]
+      properties:
+        key: { type: string, description: "done, merged, in_review, open_prs, in_progress, blocked, feedback, or new" }
+        title: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/ReportItem" } }
+    ReportPreview:
+      type: object
+      required: [projectId, since, until, suggested, reason, sections, activity, body]
+      properties:
+        projectId: { type: string }
+        since: { type: string, format: date-time, description: The end of the last posted update, or a week ago. }
+        until: { type: string, format: date-time }
+        suggested: { $ref: "#/components/schemas/Health" }
+        reason: { type: string }
+        sections: { type: array, items: { $ref: "#/components/schemas/ReportSection" } }
+        activity:
+          type: object
+          required: [runs, byKind, costUsd, phasesFinished]
+          properties:
+            runs: { type: integer }
+            byKind: { type: object, additionalProperties: { type: integer } }
+            costUsd: { type: number, format: double }
+            phasesFinished: { type: integer }
+        body: { type: string, description: The Markdown that would be posted. }
+    Report:
+      type: object
+      required: [id, since, until, health, suggested, body, state, error, createdAt, postedAt]
+      properties:
+        id: { type: string }
+        since: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        health: { $ref: "#/components/schemas/Health" }
+        suggested: { $ref: "#/components/schemas/Health" }
+        body: { type: string }
+        state: { type: string, enum: [posted, rejected, unknown] }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+        postedAt: { type: string, format: date-time, nullable: true }
     WorkerInput:
       type: object
       required: [name, model]
