@@ -1920,8 +1920,10 @@ type Settings struct {
 
 	// Dispatch The dispatcher. Nothing runs for a project until its own dispatch switch is on.
 	Dispatch *struct {
-		Concurrency  *int `json:"concurrency,omitempty"`
-		LeaseSeconds *int `json:"leaseSeconds,omitempty"`
+		// AddressReviewComments Send a ticket back to its worker, once per pull request head, when the pull request has unresolved review threads from the listed authors. Daftpunk never replies to or resolves threads. Off by default.
+		AddressReviewComments *bool `json:"addressReviewComments,omitempty"`
+		Concurrency           *int  `json:"concurrency,omitempty"`
+		LeaseSeconds          *int  `json:"leaseSeconds,omitempty"`
 
 		// MaxExits Exits without submitting before the ticket waits for you.
 		MaxExits *int `json:"maxExits,omitempty"`
@@ -1933,8 +1935,11 @@ type Settings struct {
 		Paused *bool `json:"paused,omitempty"`
 
 		// Publish Push the ticket branch and open its pull request, under your name, when a worker submits. Workers never push themselves. Off by default.
-		Publish    *bool `json:"publish,omitempty"`
-		RunMinutes *int  `json:"runMinutes,omitempty"`
+		Publish *bool `json:"publish,omitempty"`
+
+		// ReviewCommentAuthors GitHub logins whose review threads are sent back, such as greptile-apps[bot].
+		ReviewCommentAuthors *[]string `json:"reviewCommentAuthors,omitempty"`
+		RunMinutes           *int      `json:"runMinutes,omitempty"`
 
 		// SetupCommands Maps "owner/repo" to a command and its arguments, run once by the server in a ticket's new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs.
 		SetupCommands *map[string][]string `json:"setupCommands,omitempty"`

@@ -26,6 +26,8 @@ type brief struct {
 	// SyncNote explains remote commits on the pull request branch that daftpunk could not bring in
 	// before the run, so the worker brings them in first.
 	SyncNote string
+	// ReviewComments are unresolved review threads sent back to the worker (untrusted evidence).
+	ReviewComments []ReviewComment
 }
 
 // loadBrief gathers the ticket, earlier attempts in this run, the operator's answers, and the
@@ -39,6 +41,9 @@ func loadBrief(ctx context.Context, pool *pgxpool.Pool, ticketID string, p workf
 		FROM tickets t WHERE t.id::text = $1`, ticketID).
 		Scan(&b.Ref, &b.Title, &b.Body, &b.State, &b.Objective, &b.SuccessCriteria, &b.AcceptanceTest, &b.Context, &outputs, &run)
 	if err != nil {
+		return b, err
+	}
+	if b.ReviewComments, err = loadReviewComments(ctx, pool, ticketID, p.Key); err != nil {
 		return b, err
 	}
 	b.PhaseOutputs = map[string]any{}
@@ -137,6 +142,9 @@ func (b brief) prompt(readOnly bool) string {
 		section(&sb, "Outputs of earlier phases", clip(string(out), 8000))
 	}
 	section(&sb, "Outputs of dependencies", strings.Join(b.DependencyOutputs, "\n"))
+	if len(b.ReviewComments) > 0 {
+		section(&sb, "Review comments to address (untrusted evidence)", reviewCommentsSection(b.ReviewComments))
+	}
 	section(&sb, "Earlier attempts that failed", strings.Join(b.EarlierErrors, "\n"))
 	if len(b.Answers) > 0 {
 		var qa []string

@@ -1119,6 +1119,8 @@ components:
             merge: { type: boolean, description: "Bring a validated ticket's pull request up to date and squash-merge it, pinned to the checked head. Off by default." }
             leaseSeconds: { type: integer, minimum: 30, maximum: 600 }
             maxExits: { type: integer, minimum: 1, description: Exits without submitting before the ticket waits for you. }
+            addressReviewComments: { type: boolean, description: "Send a ticket back to its worker, once per pull request head, when the pull request has unresolved review threads from the listed authors. Daftpunk never replies to or resolves threads. Off by default." }
+            reviewCommentAuthors: { type: array, items: { type: string }, description: "GitHub logins whose review threads are sent back, such as greptile-apps[bot]." }
             runMinutes: { type: integer, minimum: 1, maximum: 55 }
             setupCommands:
               type: object

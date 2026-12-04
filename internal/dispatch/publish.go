@@ -21,6 +21,7 @@ type GitHub interface {
 	Checks(ctx context.Context, owner, repo, sha string) ([]ghcli.Check, error)
 	UpdateBranch(ctx context.Context, owner, repo string, number int, expectedHead string) error
 	MergePR(ctx context.Context, owner, repo string, number int, sha, title string) error
+	ReviewThreads(ctx context.Context, owner, repo string, number int) ([]ghcli.ReviewThread, error)
 }
 
 // Publisher pushes a ticket branch and finds or opens its pull request. Every step is safe to

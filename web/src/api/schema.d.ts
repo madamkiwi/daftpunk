@@ -1188,6 +1188,10 @@ export interface components {
                 leaseSeconds?: number;
                 /** @description Exits without submitting before the ticket waits for you. */
                 maxExits?: number;
+                /** @description Send a ticket back to its worker, once per pull request head, when the pull request has unresolved review threads from the listed authors. Daftpunk never replies to or resolves threads. Off by default. */
+                addressReviewComments?: boolean;
+                /** @description GitHub logins whose review threads are sent back, such as greptile-apps[bot]. */
+                reviewCommentAuthors?: string[];
                 runMinutes?: number;
                 /** @description Maps "owner/repo" to a command and its arguments, run once by the server in a ticket's new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs. */
                 setupCommands?: {

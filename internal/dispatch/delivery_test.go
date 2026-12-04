@@ -35,6 +35,7 @@ type fakeGitHub struct {
 	mergeErr  error
 	writes    []string
 	bodies    []string
+	threads   []ghcli.ReviewThread
 }
 
 func (f *fakeGitHub) head(branch string) string {
@@ -127,6 +128,12 @@ func (f *fakeGitHub) MergePR(_ context.Context, _, _ string, n int, sha, _ strin
 	}
 	pr.Merged, pr.State = true, "closed"
 	return nil
+}
+
+func (f *fakeGitHub) ReviewThreads(context.Context, string, string, int) ([]ghcli.ReviewThread, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]ghcli.ReviewThread{}, f.threads...), nil
 }
 
 func (f *fakeGitHub) count(prefix string) int {
