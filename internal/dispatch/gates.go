@@ -160,9 +160,16 @@ func (d *Dispatcher) gate(ctx context.Context, s step) (bool, error) {
 			case len(failing) > 0:
 				return true, d.Engine.Fail(ctx, s.ticket, s.attempt, "checks failed on "+shortSHA(pr.Head.SHA)+": "+strings.Join(failing, ", "),
 					tickets.SourceDispatcher)
-			case len(pending) > 0:
+			}
+			if reason != "" || len(failing) > 0 {
+				break
+			}
+			if sent, err := d.sendBackReviewComments(ctx, s, pr); sent || err != nil {
+				return sent, err
+			}
+			if len(pending) > 0 {
 				waits = append(waits, "checks: "+strings.Join(pending, ", "))
-			default:
+			} else {
 				output["checkedHead"] = pr.Head.SHA
 			}
 		case "webhook":

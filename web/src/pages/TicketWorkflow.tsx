@@ -283,6 +283,7 @@ const eventText: Record<string, string> = {
   branch_synced: "brought in new commits from the pull request branch",
   branch_sync_conflict: "new commits on the pull request branch conflict; the worker was told to rebase",
   branch_sync_skipped: "did not bring in new pull request commits because of uncommitted changes",
+  review_comments_sent: "sent unresolved review comments back to the worker",
   conflict_resolved: "conflicts resolved",
   merged: "merged",
   phase_released: "checking again",
