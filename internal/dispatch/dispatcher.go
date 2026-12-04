@@ -569,6 +569,9 @@ func (d *Dispatcher) ensureWorktree(ctx context.Context, ticketID string) (*gitx
 	if err != nil {
 		return nil, err
 	}
+	if err := d.setupWorktree(ctx, ticketID, owner, repo, created); err != nil {
+		return nil, err
+	}
 	if _, err := d.Pool.Exec(ctx, `INSERT INTO ticket_worktrees (ticket_id, repo_owner, repo_name, path, source, branch, base,
 			base_commit, created_branch) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		ticketID, owner, repo, created.Path, created.Source, created.Branch, created.Base, created.BaseCommit, created.CreatedBranch); err != nil {

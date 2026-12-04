@@ -3,6 +3,7 @@ package dispatch_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -407,5 +408,128 @@ func TestDryRunEnvironmentBlocksPush(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "daftpunk-dry-run-blocked") {
 		t.Fatalf("push should be blocked: %v %s", err, out)
+	}
+}
+
+// setupScript writes a fake setup command that appends a line to a log, prints what it is told to,
+// and exits with the given code. It also records whether the dry-run token reached it.
+func setupScript(t *testing.T, exit int) (script, log string) {
+	t.Helper()
+	d := t.TempDir()
+	script, log = filepath.Join(d, "setup.sh"), filepath.Join(d, "setup.log")
+	body := fmt.Sprintf("#!/bin/sh\necho \"$PWD token=${GH_TOKEN:-none} args=$*\" >> '%s'\n"+
+		"echo installing packages\necho ERR_PNPM_LOCKFILE_OUT_OF_DATE\nexit %d\n", log, exit)
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return script, log
+}
+
+func (en *env) setupCommand(script string) {
+	en.t.Helper()
+	patch, _ := json.Marshal(map[string]any{"dispatch": map[string]any{"setupCommands": map[string][]string{
+		"Acme/Widgets": {script, "--frozen-lockfile"}}}})
+	if _, err := en.app.Settings.Patch(context.Background(), patch); err != nil {
+		en.t.Fatal(err)
+	}
+}
+
+func (en *env) setupEvents(id string) []string {
+	en.t.Helper()
+	var out []string
+	rows, err := en.app.Pool.Query(context.Background(), `SELECT detail::text FROM ticket_events WHERE ticket_id::text = $1
+		AND kind = 'worktree_setup' ORDER BY id`, id)
+	if err != nil {
+		en.t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d string
+		_ = rows.Scan(&d)
+		out = append(out, d)
+	}
+	return out
+}
+
+func TestNoSetupCommandRunsNothing(t *testing.T) {
+	en := setup(t)
+	id := en.started(1, "Generic Task")
+	en.worker([]string{"claim\t{}"}, nil)
+	en.dispatch()
+	if ev := en.setupEvents(id); len(ev) != 0 {
+		t.Fatalf("no command is set, so no setup is recorded: %v", ev)
+	}
+}
+
+// The command runs once in the new worktree, in the server's environment (not the worker's
+// dry-run one), and the event says it succeeded. A second run in the same worktree skips it.
+func TestSetupRunsOnceWhenTheWorktreeIsCreated(t *testing.T) {
+	t.Setenv("GH_TOKEN", "server-token")
+	en := setup(t)
+	script, log := setupScript(t, 0)
+	en.setupCommand(script)
+	id := en.started(1, "Generic Task")
+	en.worker([]string{"claim\t{}"}, nil)
+	en.dispatch()
+
+	ran := read(t, log)
+	if !strings.Contains(ran, filepath.Join("widgets-worktrees", "1-add-a-greeting-")) ||
+		!strings.Contains(ran, "token=server-token") || !strings.Contains(ran, "args=--frozen-lockfile") {
+		t.Fatalf("the command ran in the worktree with the server's environment: %q", ran)
+	}
+	ev := en.setupEvents(id)
+	if len(ev) != 1 || !strings.Contains(ev[0], `"ok": true`) || !strings.Contains(ev[0], `"milliseconds"`) {
+		t.Fatalf("the setup is recorded: %v", ev)
+	}
+
+	// The worker exited without submitting, so the phase is ready again and reuses the worktree.
+	en.worker([]string{"claim\t{}"}, nil)
+	en.dispatch()
+	if n := strings.Count(read(t, log), "\n"); n != 1 {
+		t.Fatalf("a reused worktree does not run setup again; it ran %d times", n)
+	}
+	if ev := en.setupEvents(id); len(ev) != 1 {
+		t.Fatalf("no second event: %v", ev)
+	}
+}
+
+// A failing command requeues the phase with the command's last lines of output, starts no worker,
+// removes the half set-up worktree, and the next attempt creates a fresh one and runs it again.
+func TestSetupFailureRequeuesTheTicket(t *testing.T) {
+	en := setup(t)
+	script, log := setupScript(t, 1)
+	en.setupCommand(script)
+	id := en.started(1, "Generic Task")
+	args, _, _ := en.worker([]string{"claim\t{}"}, nil)
+	en.dispatch()
+
+	if _, err := os.Stat(args); err == nil {
+		t.Fatal("no worker starts when setup fails")
+	}
+	if s := en.ticket(id); s.PhaseStatus != "ready" {
+		t.Fatalf("the phase goes back to ready: %+v", s)
+	}
+	ev := en.setupEvents(id)
+	if len(ev) != 1 || !strings.Contains(ev[0], `"ok": false`) || !strings.Contains(ev[0], "ERR_PNPM_LOCKFILE_OUT_OF_DATE") {
+		t.Fatalf("the failure and its output are recorded: %v", ev)
+	}
+	var reason string
+	en.row(`SELECT detail::text FROM ticket_events WHERE ticket_id::text = $1 AND kind = 'phase_requeued'`, &reason, id)
+	if !strings.Contains(reason, "ERR_PNPM_LOCKFILE_OUT_OF_DATE") || !strings.Contains(reason, "setup command") {
+		t.Fatalf("the requeue reason carries the command's output: %s", reason)
+	}
+	var live int
+	en.row(`SELECT count(*) FROM ticket_worktrees WHERE ticket_id::text = $1 AND removed_at IS NULL`, &live, id)
+	if live != 0 {
+		t.Fatal("a failed setup leaves no recorded worktree to be reused as if it were ready")
+	}
+	dirs, _ := filepath.Glob(filepath.Join(en.app.Cfg.CodeRoot, "widgets-worktrees", "*"))
+	if len(dirs) != 0 {
+		t.Fatalf("the half set-up worktree was removed: %v", dirs)
+	}
+
+	en.dispatch()
+	if n := strings.Count(read(t, log), "\n"); n != 2 {
+		t.Fatalf("the next attempt runs setup in a fresh worktree; it ran %d times", n)
 	}
 }

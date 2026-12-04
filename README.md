@@ -119,10 +119,16 @@ Before building a later stage, read its section in `docs/design-rules.md`.
      own branch, cut from a freshly fetched base, never your checkout's HEAD. An existing branch
      is never taken over. When the ticket closes, the worktree is removed if it is clean and
      daftpunk owns it, and the branch is deleted only if nothing on it is unpushed.
-   - A worktree starts without the repository's dependencies installed. If workers need to run
-     tests or a type check, install them in the worktree yourself (for example
-     `pnpm install --frozen-lockfile`); installed packages are ignored by git, so they do not
-     count as uncommitted changes.
+   - A worktree starts without the repository's dependencies installed, unless you set a setup
+     command for the repository. `dispatch.setupCommands` maps `owner/repo` to a command and its
+     arguments, for example `{"woflowinc/radiohead": ["pnpm", "install", "--frozen-lockfile"]}`.
+     daftpunk runs it once, in the new worktree, in the server's own environment (not the
+     worker's blocked one), within `dispatch.setupMinutes` (10). It never runs on a reused
+     worktree, and with no entry nothing runs. If it fails, the worktree is removed, the phase
+     goes back in the queue with the command's last lines of output as the reason, and the next
+     attempt starts a fresh worktree. The ticket history shows whether setup ran, how long it took,
+     and whether it succeeded. Installed packages are ignored by git, so they do not count as
+     uncommitted changes.
    - Before a worker starts, daftpunk brings the worktree up to date with the ticket's branch on
      GitHub, so a rework builds on commits added there (a suggestion applied in review, the
      "Update branch" button, a teammate's push). When it cannot, because the commits conflict or

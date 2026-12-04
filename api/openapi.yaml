@@ -1120,6 +1120,11 @@ components:
             leaseSeconds: { type: integer, minimum: 30, maximum: 600 }
             maxExits: { type: integer, minimum: 1, description: Exits without submitting before the ticket waits for you. }
             runMinutes: { type: integer, minimum: 1, maximum: 55 }
+            setupCommands:
+              type: object
+              description: 'Maps "owner/repo" to a command and its arguments, run once by the server in a ticket''s new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs.'
+              additionalProperties: { type: array, items: { type: string } }
+            setupMinutes: { type: integer, minimum: 1, maximum: 60, description: Time limit for one setup command. }
         reports:
           type: object
           properties:
