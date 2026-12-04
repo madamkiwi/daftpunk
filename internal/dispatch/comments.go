@@ -69,33 +69,42 @@ func reviewCommentsFor(threads []ghcli.ReviewThread, authors []string) []ReviewC
 	return out
 }
 
-// sendBackReviewComments sends the ticket back to its on-failure phase when the pull request, at
-// its current head, has unresolved review threads from allowed authors. It does so once per head:
-// the event it records is checked first. It only reads GitHub: threads are never resolved or
-// answered, and merge approval is untouched. It reports whether it moved the ticket.
-func (d *Dispatcher) sendBackReviewComments(ctx context.Context, s step, pr *ghcli.PullRequest) (bool, error) {
+// recordReviewComments looks for unresolved review threads from allowed authors on the pull
+// request's current head and, when there are some, records them as a ticket event so the next
+// worker brief shows them. It does so once per head: the event it records is checked first. It only
+// reads GitHub: threads are never resolved or answered, and merge approval is untouched. It returns
+// how many comments it recorded.
+func (d *Dispatcher) recordReviewComments(ctx context.Context, s step, pr *ghcli.PullRequest) (int, error) {
 	cfg := d.Settings.Get().Dispatch
 	if !cfg.AddressReviewComments || len(cfg.ReviewCommentAuthors) == 0 || s.phase.OnFailure == nil || s.prNumber == nil {
-		return false, nil
+		return 0, nil
 	}
 	var seen bool
 	if err := d.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ticket_events WHERE ticket_id::text = $1 AND kind = $2
 		AND detail->>'head' = $3)`, s.ticket, reviewCommentsEvent, pr.Head.SHA).Scan(&seen); err != nil || seen {
-		return false, err
+		return 0, err
 	}
 	threads, err := d.GitHub.ReviewThreads(ctx, s.owner, s.repo, *s.prNumber)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	comments := reviewCommentsFor(threads, cfg.ReviewCommentAuthors)
 	if len(comments) == 0 {
-		return false, nil
+		return 0, nil
 	}
-	if err := tickets.Record(ctx, d.Pool, s.ticket, reviewCommentsEvent, "", "", tickets.SourceDispatcher,
-		map[string]any{"head": pr.Head.SHA, "count": len(comments), "comments": comments}); err != nil {
+	return len(comments), tickets.Record(ctx, d.Pool, s.ticket, reviewCommentsEvent, "", "", tickets.SourceDispatcher,
+		map[string]any{"head": pr.Head.SHA, "count": len(comments), "comments": comments})
+}
+
+// sendBackReviewComments sends the ticket back to its on-failure phase when the pull request, at
+// its current head, has review comments to address that were not sent for this head yet. It reports
+// whether it moved the ticket.
+func (d *Dispatcher) sendBackReviewComments(ctx context.Context, s step, pr *ghcli.PullRequest) (bool, error) {
+	n, err := d.recordReviewComments(ctx, s, pr)
+	if err != nil || n == 0 {
 		return false, err
 	}
-	reason := fmt.Sprintf("%d unresolved review comment(s) on %s", len(comments), shortSHA(pr.Head.SHA))
+	reason := fmt.Sprintf("%d unresolved review comment(s) on %s", n, shortSHA(pr.Head.SHA))
 	return true, d.Engine.Fail(ctx, s.ticket, s.attempt, reason, tickets.SourceDispatcher)
 }
 
