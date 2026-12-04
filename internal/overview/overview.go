@@ -74,6 +74,10 @@ type Item struct {
 	URL      string `json:"url"`
 	Ref      string `json:"ref"`
 	Detail   string `json:"detail"`
+	// EscalationID and Question are set on a ticket whose worker asked a question that is still
+	// waiting for the operator, so the tray can offer an answer box.
+	EscalationID string `json:"escalationId,omitempty"`
+	Question     string `json:"question,omitempty"`
 }
 
 type Run struct {
@@ -217,6 +221,8 @@ func tickets(ctx context.Context, d Deps, o *Overview) error {
 			coalesce(a.approved_at IS NULL, false) AND coalesce((v.phases @> jsonb_build_array(jsonb_build_object('key', t.current_phase,
 				'conditions', jsonb_build_array(jsonb_build_object('type', 'human_approval'))))), false),
 			coalesce((SELECT e.question FROM escalations e WHERE e.ticket_id = t.id AND e.answered_at IS NULL
+				ORDER BY e.asked_at DESC LIMIT 1), ''),
+			coalesce((SELECT e.id::text FROM escalations e WHERE e.ticket_id = t.id AND e.answered_at IS NULL
 				ORDER BY e.asked_at DESC LIMIT 1), '')
 		FROM tickets t JOIN projects p ON p.id = t.project_id
 		LEFT JOIN phase_attempts a ON a.id = t.phase_attempt_id
@@ -231,9 +237,9 @@ func tickets(ctx context.Context, d Deps, o *Overview) error {
 		var it Item
 		var attempt, phase, status, reason, state string
 		var asksApproval bool
-		var question string
+		var question, escalationID string
 		if err := rows.Scan(&it.TicketID, &attempt, &it.Title, &it.URL, &it.Ref, &phase, &status, &reason, &state,
-			&asksApproval, &question); err != nil {
+			&asksApproval, &question, &escalationID); err != nil {
 			return err
 		}
 		ticket := it
@@ -257,6 +263,7 @@ func tickets(ctx context.Context, d Deps, o *Overview) error {
 		case "blocked":
 			if question != "" {
 				ticket.Detail = phase + " asks: " + question
+				ticket.EscalationID, ticket.Question = escalationID, question
 				o.NeedsAttention.Tickets = append(o.NeedsAttention.Tickets, ticket)
 			} else if asksApproval {
 				phaseItem.Detail = phase + " needs your approval"

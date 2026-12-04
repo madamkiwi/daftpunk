@@ -141,3 +141,49 @@ func TestOverviewListsTicketPhasesAndApprovals(t *testing.T) {
 		t.Errorf("a failed phase needs attention: %+v", o.NeedsAttention)
 	}
 }
+
+// A worker's open question reaches the tray with its escalation id, and answering it from there
+// clears it and starts the phase again.
+func TestOverviewOffersAnswerToOpenQuestion(t *testing.T) {
+	app, err := startup.Start(context.Background(), testutil.Config(t, testutil.NewDatabase(t)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var project, id, wf string
+	must(app.Pool.QueryRow(ctx, `INSERT INTO projects (github_id, owner, number) VALUES ('P', 'acme', 1) RETURNING id::text`).Scan(&project))
+	must(app.Pool.QueryRow(ctx, `INSERT INTO tickets (project_id, item_id, kind, repo_owner, repo_name, issue_number, title)
+		VALUES ($1::uuid, 'i1', 'issue', 'acme', 'widgets', 1, 'T') RETURNING id::text`, project).Scan(&id))
+	must(app.Pool.QueryRow(ctx, `SELECT id::text FROM workflows WHERE name = 'Fast Track'`).Scan(&wf))
+	must(app.Engine.Attach(ctx, id, wf, "operator"))
+	must(app.Engine.Start(ctx, id, "operator"))
+	var attempt string
+	must(app.Pool.QueryRow(ctx, `SELECT phase_attempt_id::text FROM tickets WHERE id::text = $1`, id).Scan(&attempt))
+	must(app.Engine.Begin(ctx, id, attempt, "dispatcher"))
+	must(app.Engine.Escalate(ctx, id, attempt, "Which branch?", "dispatcher"))
+
+	deps := overview.Deps{Pool: app.Pool, Tracker: app.Tracker, Limiter: app.Limiter, Gate: app.Gate, Settings: app.Settings}
+	o, err := overview.Build(ctx, deps)
+	must(err)
+	if len(o.NeedsAttention.Tickets) != 1 {
+		t.Fatalf("the question needs attention: %+v", o.NeedsAttention)
+	}
+	it := o.NeedsAttention.Tickets[0]
+	if it.EscalationID == "" || it.Question != "Which branch?" {
+		t.Fatalf("the item carries the open question: %+v", it)
+	}
+
+	must(app.Engine.Answer(ctx, id, it.EscalationID, "main"))
+	o, err = overview.Build(ctx, deps)
+	must(err)
+	if len(o.NeedsAttention.Tickets) != 0 || len(o.Waiting.Tickets) != 1 {
+		t.Errorf("answering clears the question and readies the phase: %+v %+v", o.NeedsAttention, o.Waiting)
+	}
+}

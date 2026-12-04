@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, unwrap, type OverviewReview } from "../api/client";
 import type { components } from "../api/schema";
@@ -55,6 +56,46 @@ function TicketRow({ it, badge, meaning }: { it: Item; badge: string; meaning: "
   );
 }
 
+// QuestionRow shows a worker's open question with an answer box, so the operator can answer from
+// the tray. The draft is local state, so a live refresh never clears what is being typed.
+function QuestionRow({ it }: { it: Item }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState("");
+  const send = useMutation({
+    mutationFn: (answer: string) =>
+      unwrap(api.POST("/tickets/{ticketId}/escalations/{escalationId}/answer", {
+        params: { path: { ticketId: it.ticketId, escalationId: it.escalationId ?? "" } }, body: { answer } })),
+    onSuccess: () => {
+      setDraft("");
+      qc.invalidateQueries({ queryKey: ["tickets"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+  return (
+    <div className="space-y-1 rounded-md border border-white/5 bg-white/[0.02] px-2 py-1.5">
+      <Link to={`/tickets/${it.ticketId}`} className="block hover:text-white">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-mono text-[11px] text-white/60">{it.ref || "draft item"}</span>
+          <Badge value="asks you" meaning="attention" />
+        </div>
+        <div className="truncate text-[12px] text-white/80">{it.title}</div>
+      </Link>
+      <p className="whitespace-pre-wrap text-[12px] text-white/70">{it.question}</p>
+      <textarea
+        rows={2}
+        value={draft}
+        onChange={(ev) => setDraft(ev.target.value)}
+        placeholder="Your answer goes into the next attempt's brief."
+        className="w-full resize-y rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[12px] text-white/85 outline-none placeholder:text-white/25 focus:border-accent/50"
+      />
+      <button className="btn btn-accent" disabled={!draft.trim() || send.isPending} onClick={() => send.mutate(draft.trim())}>
+        Send
+      </button>
+      {send.error && <p className="text-[12px] text-red-300">{String(send.error.message)}</p>}
+    </div>
+  );
+}
+
 export function Tray() {
   const { data, error } = useOverview();
   if (error) return <p className="text-[12px] text-red-300">{String(error)}</p>;
@@ -95,9 +136,9 @@ export function Tray() {
         {n.gates.map((it) => (
           <TicketRow key={it.id} it={it} badge="approve" meaning="attention" />
         ))}
-        {n.tickets.map((it) => (
-          <TicketRow key={it.id} it={it} badge="failed" meaning="failed" />
-        ))}
+        {n.tickets.map((it) =>
+          it.escalationId ? <QuestionRow key={it.escalationId} it={it} /> : <TicketRow key={it.id} it={it} badge="failed" meaning="failed" />,
+        )}
         {n.reviews.map((r) => (
           <ReviewRow key={r.id} r={r} />
         ))}

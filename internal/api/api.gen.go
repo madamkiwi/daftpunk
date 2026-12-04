@@ -1400,8 +1400,14 @@ type OverviewItem struct {
 	// Detail The phase and why it is listed.
 	Detail string `json:"detail"`
 
+	// EscalationId Set when a worker's question is waiting for the operator's answer; answer it with the escalation answer endpoint.
+	EscalationId *string `json:"escalationId,omitempty"`
+
 	// Id The ticket ID
 	Id string `json:"id"`
+
+	// Question The worker's open question, when escalationId is set.
+	Question *string `json:"question,omitempty"`
 
 	// Ref owner/repo#number
 	Ref      string `json:"ref"`
