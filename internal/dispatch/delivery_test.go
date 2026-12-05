@@ -36,6 +36,7 @@ type fakeGitHub struct {
 	writes    []string
 	bodies    []string
 	threads   []ghcli.ReviewThread
+	required  []string
 }
 
 func (f *fakeGitHub) head(branch string) string {
@@ -105,6 +106,12 @@ func (f *fakeGitHub) Checks(context.Context, string, string, string) ([]ghcli.Ch
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]ghcli.Check{}, f.checks...), nil
+}
+
+func (f *fakeGitHub) RequiredChecks(context.Context, string, string, string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.required...), nil
 }
 
 func (f *fakeGitHub) UpdateBranch(_ context.Context, _, _ string, n int, expected string) error {

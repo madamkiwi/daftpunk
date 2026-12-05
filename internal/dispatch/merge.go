@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -22,9 +23,8 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 		return false, nil
 	}
 	note := func(msg string) (bool, error) { return false, d.Engine.Note(ctx, s.ticket, s.attempt, msg) }
-	if !d.Settings.Get().Dispatch.Merge {
-		return note("merging is off (dispatch.merge); merge the pull request yourself or turn it on")
-	}
+	// The pull request is read even when merging is off: a person may have merged it, and a check
+	// may have failed after the gate passed, and both must move the ticket.
 	pr, failing, pending, reason, err := d.checkPR(ctx, s, nil)
 	if err != nil {
 		return false, err
@@ -46,6 +46,12 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 	case pr.Draft:
 		return note("the pull request is a draft")
 	}
+	if len(failing) > 0 {
+		return d.checksFailedAfterGate(ctx, s, pr, failing)
+	}
+	if !d.Settings.Get().Dispatch.Merge {
+		return note("merging is off (dispatch.merge); merge the pull request yourself or turn it on")
+	}
 
 	switch pr.MergeableState {
 	case "dirty":
@@ -61,11 +67,6 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 		})
 	case "unknown", "":
 		return note("GitHub is still working out whether the pull request can merge")
-	}
-	if len(failing) > 0 {
-		return d.claimThen(ctx, s, func() error {
-			return d.Engine.Fail(ctx, s.ticket, s.attempt, "checks failed on "+shortSHA(pr.Head.SHA)+": "+strings.Join(failing, ", "), tickets.SourceDispatcher)
-		})
 	}
 	if len(pending) > 0 {
 		return note("waiting for checks: " + strings.Join(pending, ", "))
@@ -89,6 +90,22 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 		return false, d.Engine.Release(ctx, s.ticket, s.attempt, writeFailure("merge", err), tickets.SourceDispatcher)
 	}
 	return true, d.Engine.Fail(ctx, s.ticket, s.attempt, writeFailure("merge", err), tickets.SourceDispatcher)
+}
+
+// checksFailedAfterGate sends the ticket back to its continuous integration gate when a check
+// fails after the gate passed (a slow check or a review bot that reported late). The gate then
+// fails and loops back to the worker with the failing checks and any review comments. A workflow
+// with no gate before merge fails the phase instead, as before.
+func (d *Dispatcher) checksFailedAfterGate(ctx context.Context, s step, pr *ghcli.PullRequest, failing []string) (bool, error) {
+	msg := "checks failed on " + shortSHA(pr.Head.SHA) + " after the gate passed: " + strings.Join(failing, ", ")
+	return d.claimThen(ctx, s, func() error {
+		err := d.Engine.RewindToChecks(ctx, s.ticket, s.attempt, msg, tickets.SourceDispatcher)
+		var r *tickets.Refusal
+		if errors.As(err, &r) {
+			return d.Engine.Fail(ctx, s.ticket, s.attempt, msg, tickets.SourceDispatcher)
+		}
+		return err
+	})
 }
 
 // claimThen claims a ready merge phase, then finishes it with fn.
