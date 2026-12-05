@@ -50,10 +50,13 @@ type Dispatcher struct {
 
 	mu      sync.Mutex
 	running map[string]Running // by phase attempt
-	last    Pass
-	stop    context.CancelFunc
-	wg      sync.WaitGroup
-	kick    chan struct{}
+	// required caches each base branch's required checks for requiredTTL.
+	reqMu    sync.Mutex
+	required map[string]requiredChecks
+	last     Pass
+	stop     context.CancelFunc
+	wg       sync.WaitGroup
+	kick     chan struct{}
 }
 
 // Running is one live worker.

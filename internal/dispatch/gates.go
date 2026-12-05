@@ -121,7 +121,17 @@ func (d *Dispatcher) checkPR(ctx context.Context, s step, names []string) (pr *g
 	}
 	want := names
 	if len(want) == 0 {
+		// Every required check, whether or not it has reported yet, and every check that has. A
+		// gate that looked only at reported checks passed seconds after a push, before slower
+		// checks (and review bots) existed.
+		seen := map[string]bool{}
+		for _, n := range d.requiredChecks(ctx, s.owner, s.repo, pr.Base.Ref) {
+			seen[n] = true
+		}
 		for n := range byName {
+			seen[n] = true
+		}
+		for n := range seen {
 			want = append(want, n)
 		}
 		sort.Strings(want)
@@ -136,6 +146,41 @@ func (d *Dispatcher) checkPR(ctx context.Context, s step, names []string) (pr *g
 		}
 	}
 	return pr, failing, pending, "", nil
+}
+
+// requiredTTL is how long a base branch's required checks are trusted before they are read again.
+const requiredTTL = 5 * time.Minute
+
+type requiredChecks struct {
+	names []string
+	at    time.Time
+}
+
+// requiredChecks returns the checks the base branch's rules require. A read failure is logged and
+// treated as none required, so the gate falls back to the checks that have reported.
+func (d *Dispatcher) requiredChecks(ctx context.Context, owner, repo, base string) []string {
+	if base == "" {
+		return nil
+	}
+	key := owner + "/" + repo + "@" + base
+	d.reqMu.Lock()
+	if e, ok := d.required[key]; ok && time.Since(e.at) < requiredTTL {
+		d.reqMu.Unlock()
+		return e.names
+	}
+	d.reqMu.Unlock()
+	names, err := d.GitHub.RequiredChecks(ctx, owner, repo, base)
+	if err != nil {
+		d.log().Warn("dispatch: reading required checks failed; using the checks that have reported", "repo", key, "error", err)
+		return nil
+	}
+	d.reqMu.Lock()
+	if d.required == nil {
+		d.required = map[string]requiredChecks{}
+	}
+	d.required[key] = requiredChecks{names: names, at: time.Now()}
+	d.reqMu.Unlock()
+	return names
 }
 
 // gate evaluates every condition. All met: the gate succeeds. Failing GitHub checks fail it, so

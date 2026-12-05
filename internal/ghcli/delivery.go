@@ -92,6 +92,36 @@ type Check struct {
 }
 
 // Checks returns every check run and commit status on a commit, newest per name.
+// RequiredChecks names the status checks a branch's rules require before a pull request into it
+// can merge. A branch with no rules requires none. Classic branch protection is not read.
+func (c *Client) RequiredChecks(ctx context.Context, owner, repo, branch string) ([]string, error) {
+	var rules []struct {
+		Type       string `json:"type"`
+		Parameters struct {
+			RequiredStatusChecks []struct {
+				Context string `json:"context"`
+			} `json:"required_status_checks"`
+		} `json:"parameters"`
+	}
+	if err := c.send(ctx, "GET", fmt.Sprintf("repos/%s/%s/rules/branches/%s", owner, repo, url.PathEscape(branch)), nil, &rules); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	out := []string{}
+	for _, r := range rules {
+		if r.Type != "required_status_checks" {
+			continue
+		}
+		for _, c := range r.Parameters.RequiredStatusChecks {
+			if c.Context != "" && !seen[c.Context] {
+				seen[c.Context] = true
+				out = append(out, c.Context)
+			}
+		}
+	}
+	return out, nil
+}
+
 func (c *Client) Checks(ctx context.Context, owner, repo, sha string) ([]Check, error) {
 	var runs struct {
 		CheckRuns []struct {

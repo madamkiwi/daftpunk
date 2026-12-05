@@ -456,6 +456,50 @@ func (e *Engine) Fail(ctx context.Context, ticketID, attemptID, reason, source s
 	})
 }
 
+// RewindToChecks fails the current attempt and starts again the nearest continuous integration
+// gate before it, for a check that failed after that gate passed. The gate then fails the usual
+// way, so its own on-failure jump (and its iteration limit) applies. It refuses when no such gate
+// comes before the current phase.
+func (e *Engine) RewindToChecks(ctx context.Context, ticketID, attemptID, reason, source string) error {
+	return e.inTx(ctx, func(tx pgx.Tx) error {
+		t, phases, p, a, done, err := current(ctx, tx, ticketID, attemptID, "failed")
+		if err != nil || done {
+			return err
+		}
+		if a.status != "ready" && a.status != "running" && a.status != "blocked" {
+			return refuse("phase %q is %s", p.Key, a.status)
+		}
+		gate := -1
+		for i := indexOf(phases, p.Key) - 1; i >= 0; i-- {
+			if phases[i].Type == "gate" && checksGate(phases[i]) {
+				gate = i
+				break
+			}
+		}
+		if gate < 0 {
+			return refuse("no continuous integration gate comes before phase %q", p.Key)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'failed', error = $2, finished_at = now()
+			WHERE id::text = $1`, attemptID, reason); err != nil {
+			return err
+		}
+		if err := tickets.Record(ctx, tx, ticketID, "phase_jump", "", "", source, map[string]any{"phase": p.Key,
+			"to": phases[gate].Key, "reason": reason, "rewound": true}); err != nil {
+			return err
+		}
+		return enter(ctx, tx, t, phases[gate], source)
+	})
+}
+
+func checksGate(p Phase) bool {
+	for _, c := range p.Conditions {
+		if c.Type == "github_checks" {
+			return true
+		}
+	}
+	return false
+}
+
 // Retry starts a failed phase again with a new attempt. Only the operator retries.
 func (e *Engine) Retry(ctx context.Context, ticketID, attemptID string) error {
 	return e.inTx(ctx, func(tx pgx.Tx) error {
