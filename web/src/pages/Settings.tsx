@@ -233,6 +233,98 @@ function DispatchSwitch({ p }: { p: Project }) {
   );
 }
 
+type LabelRule = Project["labelRules"][number];
+
+// LabelRules edits a project's label rules: an open to-do issue that carries a rule's label, and
+// never had a workflow, gets that workflow attached and started while the project's dispatch is
+// on. This is how an issue filed by a monitoring job is picked up without the operator.
+function LabelRules({ p }: { p: Project }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<LabelRule[] | null>(null);
+  const [label, setLabel] = useState("");
+  const [workflowId, setWorkflowId] = useState("");
+  const workflows = useQuery({ queryKey: ["workflows", "list"], queryFn: () => unwrap(api.GET("/workflows")) });
+  const save = useMutation({
+    mutationFn: (labelRules: LabelRule[]) =>
+      unwrap(api.PATCH("/projects/{projectId}", { params: { path: { projectId: p.id } }, body: { labelRules } })),
+    onSuccess: () => {
+      setDraft(null);
+      qc.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+  const rules = draft ?? p.labelRules;
+  const nameOf = (id: string) => workflows.data?.find((w) => w.id === id)?.name ?? "unknown workflow";
+  const add = () => {
+    if (!label.trim() || !workflowId) return;
+    setDraft([...rules, { label: label.trim(), workflowId }]);
+    setLabel("");
+  };
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <div className="label">Label rules</div>
+        {rules.length > 0 && !p.dispatchEnabled && <span className="text-[11px] text-amber-200/80">wait until dispatch is on</span>}
+      </div>
+      {rules.length === 0 && <p className="text-[12px] text-white/40">No label starts work on its own.</p>}
+      {rules.length > 0 && (
+        <ul className="space-y-0.5 text-[12.5px]">
+          {rules.map((r, i) => (
+            <li key={r.label} className="flex items-center gap-2">
+              <span className="font-mono text-white/85">{r.label}</span>
+              <span className="text-white/40">starts</span>
+              <span className="text-white/80">{nameOf(r.workflowId)}</span>
+              {i === 0 && rules.length > 1 && <span className="text-[11px] text-white/35">checked first</span>}
+              <button className="btn ml-auto" onClick={() => setDraft(rules.filter((_, j) => j !== i))}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="label, for example daftpunk:implement"
+          aria-label="Label"
+          className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 text-[12px] text-white/80"
+        />
+        <select
+          value={workflowId}
+          onChange={(e) => setWorkflowId(e.target.value)}
+          aria-label="Workflow for the label"
+          className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 text-[12px] text-white/80"
+        >
+          <option value="">choose a workflow</option>
+          {(workflows.data ?? []).map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <button className="btn" disabled={!label.trim() || !workflowId} onClick={add}>
+          Add rule
+        </button>
+      </div>
+      <p className="text-[11px] text-white/35">
+        An open issue in a to-do Status, with no workflow yet, that carries the label gets the workflow attached and started. Anyone who can label issues in the repository can start work this way.
+      </p>
+      {draft && (
+        <div className="flex gap-1.5">
+          <button className="btn btn-accent" disabled={save.isPending} onClick={() => save.mutate(draft)}>
+            Save rules
+          </button>
+          <button className="btn" onClick={() => setDraft(null)}>
+            Discard
+          </button>
+        </div>
+      )}
+      {save.error && <p className="text-[12px] text-red-300">{String(save.error.message)}</p>}
+    </div>
+  );
+}
+
 function ProjectCard({ p, f, error }: { p: Project; f: ReturnType<typeof useFollowed>; error?: string }) {
   const [showMap, setShowMap] = useState(false);
   const open = Object.entries(p.counts)
@@ -268,6 +360,7 @@ function ProjectCard({ p, f, error }: { p: Project; f: ReturnType<typeof useFoll
         </span>
       </div>
       {(error || p.syncError) && <p className="text-[12px] text-red-300">Last read failed: {error || p.syncError}</p>}
+      <LabelRules p={p} />
       {showMap && <Mapping p={p} />}
     </li>
   );
@@ -426,7 +519,7 @@ function Dispatch() {
       {last?.at && (
         <p className="text-[12px] text-white/45">
           Last pass <Ago at={last.at} />: {last.ready} ready, {last.started} started
-          {last.skipped ? ` (${last.skipped})` : ""}{last.phasesMoved ? `, ${last.phasesMoved} gates or merges moved` : ""}
+          {last.skipped ? ` (${last.skipped})` : ""}{last.phasesMoved ? `, ${last.phasesMoved} gates or merges moved` : ""}{last.ruleStarted ? `, ${last.ruleStarted} started by label rules` : ""}
           {last.worktreesRemoved ? `, ${last.worktreesRemoved} worktrees removed` : ""}
           {last.error && <span className="text-red-300"> · {last.error}</span>}
         </p>

@@ -73,6 +73,13 @@ func (h *handlers) UpdateProject(w http.ResponseWriter, r *http.Request, id stri
 		}
 		patch.StateMap = &m
 	}
+	if body.LabelRules != nil {
+		rules := make([]ghsync.LabelRule, len(*body.LabelRules))
+		for i, r := range *body.LabelRules {
+			rules[i] = ghsync.LabelRule{Label: r.Label, WorkflowID: r.WorkflowId}
+		}
+		patch.LabelRules = &rules
+	}
 	p, err := h.app.Sync.UpdateProject(r.Context(), id, patch)
 	if err != nil {
 		failSync(w, err)

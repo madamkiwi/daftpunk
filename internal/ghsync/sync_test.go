@@ -460,3 +460,58 @@ func TestClosedOnGitHubEmitsOneClosedEvent(t *testing.T) {
 		t.Fatalf("events: %d closed, %d imported", closed, imported)
 	}
 }
+
+func TestLabelRules(t *testing.T) {
+	app, svc, _ := setup(t)
+	ctx := context.Background()
+	pass(t, svc)
+	ps, _ := svc.ListProjects(ctx, false)
+	id := ps[0].ID
+	if ps[0].LabelRules == nil || len(ps[0].LabelRules) != 0 {
+		t.Fatalf("a project starts with no rules, as an empty list: %+v", ps[0].LabelRules)
+	}
+	var fast, archived string
+	if err := app.Pool.QueryRow(ctx, `SELECT id::text FROM workflows WHERE name = 'Fast Track'`).Scan(&fast); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Pool.QueryRow(ctx, `INSERT INTO workflows (name, archived) VALUES ('Old', true) RETURNING id::text`).Scan(&archived); err != nil {
+		t.Fatal(err)
+	}
+
+	rules := []ghsync.LabelRule{{Label: "  daftpunk:implement ", WorkflowID: fast}}
+	p, err := svc.UpdateProject(ctx, id, ghsync.ProjectPatch{LabelRules: &rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.LabelRules) != 1 || p.LabelRules[0].Label != "daftpunk:implement" || p.LabelRules[0].WorkflowID != fast {
+		t.Fatalf("the rule is saved, trimmed: %+v", p.LabelRules)
+	}
+
+	// Design rule R2: a patch that sends only the dispatch switch leaves the rules alone.
+	on := true
+	if p, err = svc.UpdateProject(ctx, id, ghsync.ProjectPatch{DispatchEnabled: &on}); err != nil || len(p.LabelRules) != 1 {
+		t.Fatalf("the rules were changed by an unrelated patch: %v %+v", err, p.LabelRules)
+	}
+
+	var ie *ghsync.InputError
+	for name, bad := range map[string][]ghsync.LabelRule{
+		"empty label":      {{Label: " ", WorkflowID: fast}},
+		"repeated label":   {{Label: "a", WorkflowID: fast}, {Label: "A", WorkflowID: fast}},
+		"unknown workflow": {{Label: "a", WorkflowID: "00000000-0000-0000-0000-000000000000"}},
+		"not a uuid":       {{Label: "a", WorkflowID: "implement"}},
+		"archived":         {{Label: "a", WorkflowID: archived}},
+	} {
+		if _, err := svc.UpdateProject(ctx, id, ghsync.ProjectPatch{LabelRules: &bad}); !errors.As(err, &ie) {
+			t.Fatalf("%s is refused: %v", name, err)
+		}
+	}
+	p, _ = svc.GetProject(ctx, id)
+	if len(p.LabelRules) != 1 {
+		t.Fatalf("a refused patch changes nothing: %+v", p.LabelRules)
+	}
+
+	none := []ghsync.LabelRule{}
+	if p, err = svc.UpdateProject(ctx, id, ghsync.ProjectPatch{LabelRules: &none}); err != nil || len(p.LabelRules) != 0 {
+		t.Fatalf("an empty list removes every rule: %v %+v", err, p.LabelRules)
+	}
+}

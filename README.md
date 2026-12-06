@@ -51,7 +51,10 @@ Open `http://localhost:8090`.
 1. **Follow a project.** On the settings page, choose the GitHub Projects to follow. Their issues
    appear as tickets.
 2. **Turn on dispatch** for a project when you want workers to start on its tickets.
-3. **Attach a workflow** to a ticket and start it. Approve the steps that ask for approval.
+3. **Attach a workflow** to a ticket and start it. Approve the steps that ask for approval. To
+   skip this for issues filed by a monitoring job, add a **label rule** to the project, such as
+   `daftpunk:implement` starts Implement. An open issue in a to-do Status that carries the label,
+   and never had a workflow, is attached and started on its own while the project's dispatch is on.
 4. **Answer questions.** When a worker asks something, answer it in the tray or on the ticket page.
 5. **Turn on publishing and merging** in settings once you trust the loop. Until then nothing is
    pushed or merged.

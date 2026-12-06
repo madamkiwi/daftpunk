@@ -1206,6 +1206,9 @@ type DispatchPass struct {
 	// Ready Ready agent phases on projects with dispatch on.
 	Ready int `json:"ready"`
 
+	// RuleStarted Tickets a project's label rule attached and started on this pass.
+	RuleStarted int `json:"ruleStarted"`
+
 	// Skipped Why workers were not started
 	Skipped          string `json:"skipped"`
 	Started          int    `json:"started"`
@@ -1322,6 +1325,12 @@ type JobResult struct {
 
 	// Queued IDs of reviews this run queued.
 	Queued []string `json:"queued"`
+}
+
+// LabelRule An open issue in the draft state that carries the label, and never had a workflow, gets the workflow attached and started by the dispatcher, while the project's dispatch is on. Labels match without regard to case.
+type LabelRule struct {
+	Label      string `json:"label"`
+	WorkflowId string `json:"workflowId"`
 }
 
 // NewTicket defines model for NewTicket.
@@ -1607,14 +1616,17 @@ type Project struct {
 	// Counts Tickets by state
 	Counts map[string]int `json:"counts"`
 
-	// DispatchEnabled Always false until the dispatcher arrives.
-	DispatchEnabled bool          `json:"dispatchEnabled"`
-	Followed        bool          `json:"followed"`
-	Id              string        `json:"id"`
-	LastSyncedAt    *time.Time    `json:"lastSyncedAt"`
-	Number          int           `json:"number"`
-	Owner           string        `json:"owner"`
-	Repos           []ProjectRepo `json:"repos"`
+	// DispatchEnabled Let the dispatcher run workers on this project's tickets.
+	DispatchEnabled bool   `json:"dispatchEnabled"`
+	Followed        bool   `json:"followed"`
+	Id              string `json:"id"`
+
+	// LabelRules Labels that attach and start a workflow on their own, first match wins. They act only while dispatch is on.
+	LabelRules   []LabelRule   `json:"labelRules"`
+	LastSyncedAt *time.Time    `json:"lastSyncedAt"`
+	Number       int           `json:"number"`
+	Owner        string        `json:"owner"`
+	Repos        []ProjectRepo `json:"repos"`
 
 	// StateMap The operator's corrections by option name.
 	StateMap      map[string]string `json:"stateMap"`
@@ -1628,6 +1640,9 @@ type Project struct {
 type ProjectPatch struct {
 	// DispatchEnabled Let the dispatcher run workers on this project's tickets.
 	DispatchEnabled *bool `json:"dispatchEnabled,omitempty"`
+
+	// LabelRules Replaces the label rules; an empty list removes them all.
+	LabelRules *[]LabelRule `json:"labelRules,omitempty"`
 
 	// PrimaryRepo owner/name; an empty string goes back to the automatic choice.
 	PrimaryRepo *string `json:"primaryRepo,omitempty"`
@@ -2683,7 +2698,7 @@ type ServerInterface interface {
 
 	// (GET /projects/{projectId})
 	GetProject(w http.ResponseWriter, r *http.Request, projectId string)
-	// UpdateProject Correct the state mapping or choose the primary repository
+	// UpdateProject Correct the state mapping, choose the primary repository, switch dispatch, or set label rules
 	// (PATCH /projects/{projectId})
 	UpdateProject(w http.ResponseWriter, r *http.Request, projectId string)
 	// GetPlanner The project's planning conversation, with the planner's runs and their actions returned separately

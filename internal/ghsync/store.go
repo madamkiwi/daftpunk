@@ -31,6 +31,14 @@ type Repo struct {
 	Primary    bool   `json:"primary"`
 }
 
+// LabelRule attaches and starts a workflow on an issue that carries the label. Rules act only while
+// the project's dispatch is on, and only on an open issue in the draft state that never had a
+// workflow. The first matching rule, in list order, wins. Labels match without regard to case.
+type LabelRule struct {
+	Label      string `json:"label"`
+	WorkflowID string `json:"workflowId"`
+}
+
 type Project struct {
 	ID              string            `json:"id"`
 	Owner           string            `json:"owner"`
@@ -40,6 +48,7 @@ type Project struct {
 	Closed          bool              `json:"closed"`
 	Followed        bool              `json:"followed"`
 	DispatchEnabled bool              `json:"dispatchEnabled"`
+	LabelRules      []LabelRule       `json:"labelRules"`
 	StatusOptions   []StatusOption    `json:"statusOptions"`
 	StateMap        map[string]string `json:"stateMap"`
 	Repos           []Repo            `json:"repos"`
@@ -50,16 +59,18 @@ type Project struct {
 }
 
 const projectCols = `p.id::text, p.owner, p.number, p.title, p.url, p.closed, p.followed, p.dispatch_enabled,
-	p.status_options, p.state_map, p.last_synced_at, p.sync_error`
+	p.status_options, p.state_map, p.last_synced_at, p.sync_error, p.label_rules`
 
 func scanProject(row pgx.Row) (Project, error) {
 	var p Project
-	var opts, smap []byte
+	var opts, smap, rules []byte
 	err := row.Scan(&p.ID, &p.Owner, &p.Number, &p.Title, &p.URL, &p.Closed, &p.Followed, &p.DispatchEnabled,
-		&opts, &smap, &p.LastSyncedAt, &p.SyncError)
+		&opts, &smap, &p.LastSyncedAt, &p.SyncError, &rules)
 	if err != nil {
 		return p, err
 	}
+	p.LabelRules = []LabelRule{}
+	_ = json.Unmarshal(rules, &p.LabelRules)
 	var raw []struct {
 		Name string `json:"name"`
 	}
@@ -162,6 +173,8 @@ type ProjectPatch struct {
 	PrimaryRepo *string
 	// DispatchEnabled lets the dispatcher run workers on this project's tickets.
 	DispatchEnabled *bool
+	// LabelRules replaces the project's label rules; an empty list removes them all.
+	LabelRules *[]LabelRule
 }
 
 // UpdateProject applies a patch. A changed mapping re-derives the state of every ticket whose
@@ -235,6 +248,17 @@ func (s *Service) UpdateProject(ctx context.Context, id string, patch ProjectPat
 		}
 	}
 
+	if patch.LabelRules != nil {
+		rules, err := checkLabelRules(ctx, tx, *patch.LabelRules)
+		if err != nil {
+			return Project{}, err
+		}
+		b, _ := json.Marshal(rules)
+		if _, err := tx.Exec(ctx, `UPDATE projects SET label_rules = $2, updated_at = now() WHERE id::text = $1`, id, b); err != nil {
+			return Project{}, err
+		}
+	}
+
 	if patch.PrimaryRepo != nil {
 		if *patch.PrimaryRepo == "" {
 			if _, err := tx.Exec(ctx, `UPDATE project_repos SET primary_chosen = false WHERE project_id::text = $1`, id); err != nil {
@@ -265,6 +289,37 @@ func (s *Service) UpdateProject(ctx context.Context, id string, patch ProjectPat
 		return Project{}, err
 	}
 	return s.GetProject(ctx, id)
+}
+
+// checkLabelRules trims each label and refuses an empty or repeated label, and a workflow that does
+// not exist or is archived, so a rule saved here can always attach.
+func checkLabelRules(ctx context.Context, tx pgx.Tx, in []LabelRule) ([]LabelRule, error) {
+	out := make([]LabelRule, 0, len(in))
+	seen := map[string]bool{}
+	for i, r := range in {
+		r.Label = strings.TrimSpace(r.Label)
+		if r.Label == "" {
+			return nil, &InputError{Msg: fmt.Sprintf("labelRules[%d]: the label is empty", i)}
+		}
+		if seen[strings.ToLower(r.Label)] {
+			return nil, &InputError{Msg: fmt.Sprintf("labelRules: the label %q appears twice", r.Label)}
+		}
+		seen[strings.ToLower(r.Label)] = true
+		var name string
+		var archived bool
+		err := tx.QueryRow(ctx, `SELECT name, archived FROM workflows WHERE id::text = $1`, r.WorkflowID).Scan(&name, &archived)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, &InputError{Msg: fmt.Sprintf("labelRules[%d]: no workflow has the id %q", i, r.WorkflowID)}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if archived {
+			return nil, &InputError{Msg: fmt.Sprintf("labelRules[%d]: the workflow %q is archived", i, name)}
+		}
+		out = append(out, r)
+	}
+	return out, nil
 }
 
 type Dependency struct {

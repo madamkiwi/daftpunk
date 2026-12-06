@@ -107,10 +107,24 @@ func depsClosed(ctx context.Context, tx pgx.Tx, t ticketRow, doing string) error
 // workflow in progress blocks a new attach; one that finished or was cancelled does not, so a
 // reopened ticket can get a workflow again.
 func (e *Engine) Attach(ctx context.Context, ticketID, workflowID, source string) error {
+	return e.attach(ctx, ticketID, workflowID, source, "")
+}
+
+// AttachByLabel is Attach for a project's label rule. It also refuses a ticket that has ever had a
+// workflow, checked under the same lock, so a rule never re-runs work the operator already saw.
+// The label is kept on the ticket so a start refused for an open dependency can be retried.
+func (e *Engine) AttachByLabel(ctx context.Context, ticketID, workflowID, label string) error {
+	return e.attach(ctx, ticketID, workflowID, tickets.SourceDispatcher, label)
+}
+
+func (e *Engine) attach(ctx context.Context, ticketID, workflowID, source, label string) error {
 	return e.inTx(ctx, func(tx pgx.Tx) error {
 		t, err := lock(ctx, tx, ticketID)
 		if err != nil {
 			return err
+		}
+		if label != "" && (t.versionID != nil || t.kind != "issue") {
+			return refuse("a label rule only attaches to an issue that never had a workflow")
 		}
 		switch {
 		case t.kind == "draft":
@@ -135,11 +149,15 @@ func (e *Engine) Attach(ctx context.Context, ticketID, workflowID, source string
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET workflow_version_id = $2::uuid, workflow_status = 'attached',
 				workflow_run = workflow_run + 1, current_phase = '', phase_status = '', phase_attempt_id = NULL,
-				blocked_reason = '', started_at = NULL, updated_at = now() WHERE id::text = $1`, ticketID, versionID); err != nil {
+				blocked_reason = '', started_at = NULL, attached_by_label = $3, updated_at = now() WHERE id::text = $1`,
+			ticketID, versionID, label); err != nil {
 			return err
 		}
-		return tickets.Record(ctx, tx, ticketID, "workflow_attached", t.state, t.state, source,
-			map[string]any{"workflow": name, "workflowVersionId": versionID})
+		detail := map[string]any{"workflow": name, "workflowVersionId": versionID}
+		if label != "" {
+			detail["label"] = label
+		}
+		return tickets.Record(ctx, tx, ticketID, "workflow_attached", t.state, t.state, source, detail)
 	})
 }
 
