@@ -23,12 +23,17 @@ trust them with too much.
   waiting, and what needs you. Status updates summarize a project's progress.
 - **Plans with you.** A planning conversation per project drafts tickets and work streams for
   you to review before anything reaches GitHub.
+- **Picks up what your monitors find.** A label rule starts a workflow on any issue that carries
+  its label, so an issue filed by a nightly job or an alert is investigated without you
+  attaching anything. See [Monitoring](#monitoring).
 
 ## Safe by default
 
 Nothing leaves your machine until you allow it. Reviews are dry runs, tickets stay local, and
 publishing, merging, and posting status updates each have their own switch, all off. Workers
-cannot push or call GitHub themselves. Every merge waits for your approval.
+cannot push or call GitHub themselves. While merging is off, nothing is merged; once it is on, a
+pull request merges as soon as its checks pass. No built-in workflow asks you before merging: Full
+Pipeline asks you to approve the plan, and Triage stops for your decision before any change.
 
 ## Requirements
 
@@ -51,10 +56,8 @@ Open `http://localhost:8090`.
 1. **Follow a project.** On the settings page, choose the GitHub Projects to follow. Their issues
    appear as tickets.
 2. **Turn on dispatch** for a project when you want workers to start on its tickets.
-3. **Attach a workflow** to a ticket and start it. Approve the steps that ask for approval. To
-   skip this for issues filed by a monitoring job, add a **label rule** to the project, such as
-   `daftpunk:implement` starts Implement. An open issue in a to-do Status that carries the label,
-   and never had a workflow, is attached and started on its own while the project's dispatch is on.
+3. **Attach a workflow** to a ticket and start it. Approve the steps that ask for approval. For
+   issues a monitoring job files, a label rule can do this for you; see [Monitoring](#monitoring).
 4. **Answer questions.** When a worker asks something, answer it in the tray or on the ticket page.
 5. **Turn on publishing and merging** in settings once you trust the loop. Until then nothing is
    pushed or merged.
@@ -71,6 +74,64 @@ Then open the review in the web application to read the findings and the recomme
 
 Every setting and its default is listed in `config/env.schema`. Run `scripts/with-env.sh --print`
 to see the values in effect, with secrets masked.
+
+## Monitoring
+
+A monitoring job, such as a nightly test run or an alert, can hand its findings to daftpunk by
+filing a labelled GitHub issue. A **label rule** on a followed project then attaches a workflow to
+the issue and starts it, with no step from you.
+
+### Set it up
+
+1. **Choose a label,** for example `monitor`, and create it in the repository the job files issues
+   in.
+2. **Have the job add the label** when it files an issue. Two things matter here:
+   - **Put the evidence in the issue body.** A worker cannot open links, CI runs, logs, or
+     artifacts: it has no GitHub access and no web tools. It sees only the issue and the
+     repository. Include what failed and why, the commit that failed, and the last commit that
+     passed. Keep raw logs and anything with secrets or customer data out.
+   - **Label only issues the job opened itself.** If it reuses an open issue by title, also match
+     the author (for GitHub Actions, `author:app/github-actions`), or anyone could open an issue
+     with that title and have its text handed to a worker.
+3. **Get the issue onto the followed project.** daftpunk only sees issues on projects it follows.
+   In the project on GitHub, open **Workflows**, then **Auto-add to project**, and set the filter
+   to `is:issue label:monitor` for the repository. A workflow's own `GITHUB_TOKEN` cannot add
+   issues to an organization project, so the project adds them itself.
+4. **Add the rule in daftpunk.** On the settings page, find the project's card and, under
+   **Label rules**, enter the label, choose a workflow, click **Add rule**, then **Save rules**.
+   Turn on the project's dispatch if it is off.
+
+**Triage** suits most monitors: a worker investigates and then waits for you to decide what
+happens next. Choose **Implement** only for findings that always need a code change, and
+remember that it has no approval step of its own.
+
+### What a rule does
+
+On every dispatcher pass, a rule attaches its workflow to an issue and starts it when all of
+these hold:
+
+- the project is followed and not closed, its dispatch is on, and dispatch is not paused;
+- the issue is open, not archived, and still on the project;
+- its Status is a to-do or backlog option, or empty. An issue someone moved to "In progress" is
+  left alone;
+- it has never had a workflow. A finished or cancelled run is yours to repeat, and attaching a
+  workflow yourself takes the ticket away from the rule.
+
+Labels match without regard to case, and when an issue carries several rules' labels, the first
+rule in the list wins. A ticket that waits on an open issue it depends on stays attached and starts
+on a later pass once that issue closes.
+
+Anyone who can add labels in the repository can start a worker this way. The safeguards above
+still apply: workers cannot push, publishing and merging have their own switches, and the
+dispatch concurrency limits how many run at once.
+
+### Follow what it did
+
+- A ticket's page shows its full history. A rule's attach is recorded as the dispatcher's, with
+  the label that matched.
+- The **Status updates** page totals a project's worker runs and their cost for the period, and
+  `GET /api/v1/runs` lists each run with its cost.
+- The dispatch line on the settings page counts the tickets label rules started on the last pass.
 
 ## Develop
 
