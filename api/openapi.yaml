@@ -488,7 +488,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
       operationId: updateProject
-      summary: Correct the state mapping or choose the primary repository
+      summary: Correct the state mapping, choose the primary repository, switch dispatch, or set label rules
       description: Changes only the fields sent. Nothing is written to GitHub.
       requestBody:
         required: true
@@ -1193,7 +1193,7 @@ components:
         primary: { type: boolean }
     Project:
       type: object
-      required: [id, owner, number, title, url, closed, followed, dispatchEnabled, statusOptions, stateMap, repos, counts, lastSyncedAt, syncError]
+      required: [id, owner, number, title, url, closed, followed, dispatchEnabled, labelRules, statusOptions, stateMap, repos, counts, lastSyncedAt, syncError]
       properties:
         id: { type: string }
         owner: { type: string }
@@ -1202,7 +1202,8 @@ components:
         url: { type: string }
         closed: { type: boolean }
         followed: { type: boolean }
-        dispatchEnabled: { type: boolean, description: Always false until the dispatcher arrives. }
+        dispatchEnabled: { type: boolean, description: Let the dispatcher run workers on this project's tickets. }
+        labelRules: { type: array, items: { $ref: "#/components/schemas/LabelRule" }, description: "Labels that attach and start a workflow on their own, first match wins. They act only while dispatch is on." }
         statusOptions: { type: array, items: { $ref: "#/components/schemas/StatusOption" } }
         stateMap: { type: object, additionalProperties: { type: string }, description: The operator's corrections by option name. }
         repos: { type: array, items: { $ref: "#/components/schemas/ProjectRepo" } }
@@ -1218,6 +1219,17 @@ components:
           description: Replaces the corrections. An option left out goes back to the name-based mapping.
         primaryRepo: { type: string, description: owner/name; an empty string goes back to the automatic choice. }
         dispatchEnabled: { type: boolean, description: Let the dispatcher run workers on this project's tickets. }
+        labelRules: { type: array, items: { $ref: "#/components/schemas/LabelRule" }, description: Replaces the label rules; an empty list removes them all. }
+    LabelRule:
+      type: object
+      description: >-
+        An open issue in the draft state that carries the label, and never had a workflow, gets the
+        workflow attached and started by the dispatcher, while the project's dispatch is on.
+        Labels match without regard to case.
+      required: [label, workflowId]
+      properties:
+        label: { type: string }
+        workflowId: { type: string }
     Ticket:
       type: object
       required: [id, projectId, projectTitle, kind, repoOwner, repoName, issueNumber, url, title, issueState, stateReason,
@@ -1410,7 +1422,7 @@ components:
         branch: { type: string }
     DispatchPass:
       type: object
-      required: [at, started, ready, skipped, worktreesRemoved, phasesMoved, error, capacity]
+      required: [at, started, ready, skipped, worktreesRemoved, phasesMoved, ruleStarted, error, capacity]
       properties:
         at: { type: string, format: date-time, nullable: true }
         started: { type: integer }
@@ -1418,6 +1430,7 @@ components:
         skipped: { type: string, description: Why workers were not started, when they were not. }
         worktreesRemoved: { type: integer }
         phasesMoved: { type: integer, description: Gates, external phases, and merges that moved on this pass. }
+        ruleStarted: { type: integer, description: Tickets a project's label rule attached and started on this pass. }
         error: { type: string }
         capacity: { type: integer }
     DispatchRunning:

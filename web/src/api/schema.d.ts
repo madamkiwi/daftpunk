@@ -531,7 +531,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Correct the state mapping or choose the primary repository
+         * Correct the state mapping, choose the primary repository, switch dispatch, or set label rules
          * @description Changes only the fields sent. Nothing is written to GitHub.
          */
         patch: operations["updateProject"];
@@ -1269,8 +1269,10 @@ export interface components {
             url: string;
             closed: boolean;
             followed: boolean;
-            /** @description Always false until the dispatcher arrives. */
+            /** @description Let the dispatcher run workers on this project's tickets. */
             dispatchEnabled: boolean;
+            /** @description Labels that attach and start a workflow on their own, first match wins. They act only while dispatch is on. */
+            labelRules: components["schemas"]["LabelRule"][];
             statusOptions: components["schemas"]["StatusOption"][];
             /** @description The operator's corrections by option name. */
             stateMap: {
@@ -1294,6 +1296,13 @@ export interface components {
             primaryRepo?: string;
             /** @description Let the dispatcher run workers on this project's tickets. */
             dispatchEnabled?: boolean;
+            /** @description Replaces the label rules; an empty list removes them all. */
+            labelRules?: components["schemas"]["LabelRule"][];
+        };
+        /** @description An open issue in the draft state that carries the label, and never had a workflow, gets the workflow attached and started by the dispatcher, while the project's dispatch is on. Labels match without regard to case. */
+        LabelRule: {
+            label: string;
+            workflowId: string;
         };
         Ticket: {
             id: string;
@@ -1510,6 +1519,8 @@ export interface components {
             worktreesRemoved: number;
             /** @description Gates */
             phasesMoved: number;
+            /** @description Tickets a project's label rule attached and started on this pass. */
+            ruleStarted: number;
             error: string;
             capacity: number;
         };

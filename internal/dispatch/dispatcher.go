@@ -54,9 +54,11 @@ type Dispatcher struct {
 	reqMu    sync.Mutex
 	required map[string]requiredChecks
 	last     Pass
-	stop     context.CancelFunc
-	wg       sync.WaitGroup
-	kick     chan struct{}
+	// ruleNotes holds the last label-rule refusal logged per ticket (see warnOnce).
+	ruleNotes map[string]string
+	stop      context.CancelFunc
+	wg        sync.WaitGroup
+	kick      chan struct{}
 }
 
 // Running is one live worker.
@@ -70,14 +72,16 @@ type Running struct {
 
 // Pass summarises the last reconcile.
 type Pass struct {
-	At       *time.Time `json:"at"`
-	Started  int        `json:"started"`
-	Ready    int        `json:"ready"`
-	Skipped  string     `json:"skipped"`
-	Removed  int        `json:"worktreesRemoved"`
-	Checked  int        `json:"phasesMoved"`
-	Error    string     `json:"error"`
-	Capacity int        `json:"capacity"`
+	At      *time.Time `json:"at"`
+	Started int        `json:"started"`
+	Ready   int        `json:"ready"`
+	Skipped string     `json:"skipped"`
+	Removed int        `json:"worktreesRemoved"`
+	Checked int        `json:"phasesMoved"`
+	// RuleStarted counts tickets a project's label rule attached and started on this pass.
+	RuleStarted int    `json:"ruleStarted"`
+	Error       string `json:"error"`
+	Capacity    int    `json:"capacity"`
 }
 
 func (d *Dispatcher) log() *slog.Logger {
@@ -177,8 +181,8 @@ type candidate struct {
 	phase           workflow.Phase
 }
 
-// Reconcile removes finished tickets' worktrees and starts workers on ready agent phases, up to
-// the dispatch concurrency.
+// Reconcile removes finished tickets' worktrees, applies the projects' label rules, and starts
+// workers on ready agent phases, up to the dispatch concurrency.
 func (d *Dispatcher) Reconcile(ctx context.Context) Pass {
 	d.init()
 	cur := d.Settings.Get().Dispatch
@@ -199,6 +203,15 @@ func (d *Dispatcher) Reconcile(ctx context.Context) Pass {
 	if d.GitHub != nil {
 		moved, err := d.evaluate(ctx)
 		pass.Checked = moved
+		if err != nil {
+			pass.Error = err.Error()
+		}
+	}
+
+	// Label rules start work, so they wait while dispatch is paused.
+	if !cur.Paused {
+		started, err := d.applyLabelRules(ctx)
+		pass.RuleStarted = started
 		if err != nil {
 			pass.Error = err.Error()
 		}
