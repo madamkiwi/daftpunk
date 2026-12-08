@@ -20,6 +20,7 @@ type GitHub interface {
 	GetPR(ctx context.Context, owner, repo string, number int) (*ghcli.PullRequest, error)
 	Checks(ctx context.Context, owner, repo, sha string) ([]ghcli.Check, error)
 	RequiredChecks(ctx context.Context, owner, repo, branch string) ([]string, error)
+	RerunFailedJobs(ctx context.Context, owner, repo string, runID int64) error
 	UpdateBranch(ctx context.Context, owner, repo string, number int, expectedHead string) error
 	MergePR(ctx context.Context, owner, repo string, number int, sha, title string) error
 	ReviewThreads(ctx context.Context, owner, repo string, number int) ([]ghcli.ReviewThread, error)

@@ -102,22 +102,26 @@ func (d *Dispatcher) http() *http.Client {
 }
 
 // checkPR reads the ticket's pull request checks on its current head. It returns the head, the
-// failing and pending check names, and a reason when it cannot tell.
-func (d *Dispatcher) checkPR(ctx context.Context, s step, names []string) (pr *ghcli.PullRequest, failing, pending []string, reason string, err error) {
+// failing and pending check names, the failing checks that were cancelled rather than failed, and
+// a reason when it cannot tell.
+func (d *Dispatcher) checkPR(ctx context.Context, s step, names []string) (pr *ghcli.PullRequest, failing, pending []string,
+	cancelled []ghcli.Check, reason string, err error) {
 	if s.prNumber == nil {
-		return nil, nil, nil, "waiting for a pull request (publishing is off, or the ticket has none yet)", nil
+		return nil, nil, nil, nil, "waiting for a pull request (publishing is off, or the ticket has none yet)", nil
 	}
 	pr, err = d.GitHub.GetPR(ctx, s.owner, s.repo, *s.prNumber)
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, nil, nil, "", err
 	}
 	checks, err := d.GitHub.Checks(ctx, s.owner, s.repo, pr.Head.SHA)
 	if err != nil {
-		return pr, nil, nil, "", err
+		return pr, nil, nil, nil, "", err
 	}
 	byName := map[string]string{}
+	full := map[string]ghcli.Check{}
 	for _, c := range checks {
 		byName[c.Name] = c.State
+		full[c.Name] = c
 	}
 	want := names
 	if len(want) == 0 {
@@ -141,11 +145,14 @@ func (d *Dispatcher) checkPR(ctx context.Context, s step, names []string) (pr *g
 		case "success":
 		case "failure":
 			failing = append(failing, n)
+			if full[n].Cancelled {
+				cancelled = append(cancelled, full[n])
+			}
 		default: // pending, or a named check that has not reported yet
 			pending = append(pending, n)
 		}
 	}
-	return pr, failing, pending, "", nil
+	return pr, failing, pending, cancelled, "", nil
 }
 
 // requiredTTL is how long a base branch's required checks are trusted before they are read again.
@@ -195,7 +202,7 @@ func (d *Dispatcher) gate(ctx context.Context, s step) (bool, error) {
 				waits = append(waits, "your approval")
 			}
 		case "github_checks":
-			pr, failing, pending, reason, err := d.checkPR(ctx, s, c.Checks)
+			pr, failing, pending, cancelled, reason, err := d.checkPR(ctx, s, c.Checks)
 			if err != nil {
 				return false, err
 			}
@@ -203,6 +210,14 @@ func (d *Dispatcher) gate(ctx context.Context, s step) (bool, error) {
 			case reason != "":
 				waits = append(waits, reason)
 			case len(failing) > 0:
+				// A job that was cancelled before it finished says nothing about the code, and a
+				// worker cannot run it again, so the dispatcher runs it again once per head first.
+				if rerun, err := d.rerunCancelled(ctx, s, pr, cancelled); err != nil {
+					return false, err
+				} else if len(rerun) > 0 {
+					waits = append(waits, "cancelled checks to run again ("+strings.Join(rerun, ", ")+")")
+					break
+				}
 				// Review bots often report a failing check along with their comments, so the worker
 				// gets the comments on this same trip back. A read failure only loses the comments.
 				msg := "checks failed on " + shortSHA(pr.Head.SHA) + ": " + strings.Join(failing, ", ")

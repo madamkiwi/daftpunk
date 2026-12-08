@@ -25,7 +25,7 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 	note := func(msg string) (bool, error) { return false, d.Engine.Note(ctx, s.ticket, s.attempt, msg) }
 	// The pull request is read even when merging is off: a person may have merged it, and a check
 	// may have failed after the gate passed, and both must move the ticket.
-	pr, failing, pending, reason, err := d.checkPR(ctx, s, nil)
+	pr, failing, pending, cancelled, reason, err := d.checkPR(ctx, s, nil)
 	if err != nil {
 		return false, err
 	}
@@ -47,6 +47,12 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 		return note("the pull request is a draft")
 	}
 	if len(failing) > 0 {
+		if rerun, err := d.rerunCancelled(ctx, s, pr, cancelled); err != nil || len(rerun) > 0 {
+			if err != nil {
+				return false, err
+			}
+			return note("running cancelled checks again: " + strings.Join(rerun, ", "))
+		}
 		return d.checksFailedAfterGate(ctx, s, pr, failing)
 	}
 	if !d.Settings.Get().Dispatch.Merge {
