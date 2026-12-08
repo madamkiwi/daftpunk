@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -89,7 +91,16 @@ func (c *Client) GetPR(ctx context.Context, owner, repo string, number int) (*Pu
 type Check struct {
 	Name  string `json:"name"`
 	State string `json:"state"` // pending, success, failure
+	// Cancelled marks a failure where the job did not finish (cancelled, or the runner never
+	// started it) rather than one where the code failed. Running it again is the usual fix.
+	Cancelled bool `json:"cancelled,omitempty"`
+	// RunID is the GitHub Actions workflow run the check belongs to, or 0 for any other check.
+	RunID int64 `json:"runId,omitempty"`
 }
+
+// actionsRunRe finds the workflow run in an Actions check run's details link,
+// https://github.com/<owner>/<repo>/actions/runs/<run>/job/<job>.
+var actionsRunRe = regexp.MustCompile(`/actions/runs/(\d+)/job/`)
 
 // Checks returns every check run and commit status on a commit, newest per name.
 // RequiredChecks names the status checks a branch's rules require before a pull request into it
@@ -128,6 +139,7 @@ func (c *Client) Checks(ctx context.Context, owner, repo, sha string) ([]Check, 
 			Name       string  `json:"name"`
 			Status     string  `json:"status"`
 			Conclusion *string `json:"conclusion"`
+			DetailsURL string  `json:"details_url"`
 		} `json:"check_runs"`
 	}
 	if err := c.send(ctx, "GET", fmt.Sprintf("repos/%s/%s/commits/%s/check-runs?per_page=100", owner, repo, sha), nil, &runs); err != nil {
@@ -149,16 +161,21 @@ func (c *Client) Checks(ctx context.Context, owner, repo, sha string) ([]Check, 
 			continue
 		}
 		seen[r.Name] = true
-		st := "pending"
+		c := Check{Name: r.Name, State: "pending"}
+		if m := actionsRunRe.FindStringSubmatch(r.DetailsURL); m != nil {
+			c.RunID, _ = strconv.ParseInt(m[1], 10, 64)
+		}
 		if r.Status == "completed" && r.Conclusion != nil {
 			switch *r.Conclusion {
 			case "success", "neutral", "skipped":
-				st = "success"
+				c.State = "success"
+			case "cancelled", "startup_failure":
+				c.State, c.Cancelled = "failure", true
 			default:
-				st = "failure"
+				c.State = "failure"
 			}
 		}
-		out = append(out, Check{Name: r.Name, State: st})
+		out = append(out, c)
 	}
 	for _, s := range combined.Statuses {
 		if seen[s.Context] {
@@ -175,6 +192,12 @@ func (c *Client) Checks(ctx context.Context, owner, repo, sha string) ([]Check, 
 		out = append(out, Check{Name: s.Context, State: st})
 	}
 	return out, nil
+}
+
+// RerunFailedJobs runs a workflow run's failed and cancelled jobs again, along with the jobs that
+// depend on them, on the same commit.
+func (c *Client) RerunFailedJobs(ctx context.Context, owner, repo string, runID int64) error {
+	return c.send(ctx, "POST", fmt.Sprintf("repos/%s/%s/actions/runs/%d/rerun-failed-jobs", owner, repo, runID), nil, nil)
 }
 
 // UpdateBranch merges the base into a pull request branch that is behind, only while its head is

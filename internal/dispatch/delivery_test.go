@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -37,6 +38,7 @@ type fakeGitHub struct {
 	bodies    []string
 	threads   []ghcli.ReviewThread
 	required  []string
+	rerunErr  error
 }
 
 func (f *fakeGitHub) head(branch string) string {
@@ -134,6 +136,16 @@ func (f *fakeGitHub) MergePR(_ context.Context, _, _ string, n int, sha, _ strin
 		return &ghcli.Error{Status: 409, Err: errors.New("head moved")}
 	}
 	pr.Merged, pr.State = true, "closed"
+	return nil
+}
+
+func (f *fakeGitHub) RerunFailedJobs(_ context.Context, _, _ string, runID int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.rerunErr != nil {
+		return f.rerunErr
+	}
+	f.writes = append(f.writes, fmt.Sprintf("rerun:%d", runID))
 	return nil
 }
 
