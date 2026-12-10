@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -176,7 +177,17 @@ func str(desc string) map[string]any { return map[string]any{"type": "string", "
 func toolList(c Claims) []map[string]any {
 	submit := map[string]any{"name": "submit",
 		"description": "Finish this phase. Commit your work on the ticket branch first. Do not push or open a pull request yourself; daftpunk publishes the branch after you submit when publishing is on.",
-		"inputSchema": schema(map[string]any{"summary": str("What you did and how you checked it.")}, "summary")}
+		"inputSchema": schema(map[string]any{
+			"summary": str("What you did and how you checked it."),
+			"reviewComments": map[string]any{"type": "array",
+				"description": "Required when your brief lists review comments: one verdict for each, by its number.",
+				"items": map[string]any{"type": "object", "required": []string{"n", "verdict", "reason"},
+					"properties": map[string]any{
+						"n":       map[string]any{"type": "integer", "description": "The comment's number in the brief."},
+						"verdict": map[string]any{"type": "string", "enum": []string{"fixed", "invalid"}},
+						"reason":  str("For fixed, what changed; for invalid, why the comment is wrong about the code."),
+					}}},
+		}, "summary")}
 	if c.TaskType == "validator" {
 		submit = map[string]any{"name": "submit",
 			"description": "Finish validation: approve when every success criterion is met, otherwise reject with the gaps.",
@@ -321,6 +332,13 @@ func (t *Tools) submit(ctx context.Context, c Claims, args map[string]any) (stri
 	if c.TaskType == ConflictTask {
 		return t.submitResolution(ctx, c, output, publish)
 	}
+	answers, err := t.reviewAnswers(ctx, c, args)
+	if err != nil {
+		return "", err
+	}
+	if len(answers) > 0 {
+		output["reviewComments"] = answers
+	}
 	output["dryRun"] = !publish
 	if publish && ahead > 0 && t.Publisher != nil {
 		pub, err := t.Publisher.Publish(ctx, c.Ticket, summary)
@@ -340,10 +358,62 @@ func (t *Tools) submit(ctx context.Context, c Claims, args map[string]any) (stri
 		output["pullRequestNumber"] = pub.Number
 		output["commit"] = pub.Head
 	}
+	if len(answers) > 0 {
+		if err := tickets.Record(ctx, t.Pool, c.Ticket, reviewAnswersEvent, "", "", tickets.SourceDispatcher,
+			map[string]any{"attemptId": c.Attempt, "answers": answers}); err != nil {
+			return "", err
+		}
+	}
 	if err := t.Engine.Succeed(ctx, c.Ticket, c.Attempt, output, tickets.SourceDispatcher); err != nil {
 		return "", err
 	}
 	return "Submitted. End your run now.", nil
+}
+
+// reviewAnswers checks the worker's verdicts against the review comments its brief listed. Every
+// comment needs exactly one verdict, fixed or invalid, with a reason. A brief with no comments
+// takes none.
+func (t *Tools) reviewAnswers(ctx context.Context, c Claims, args map[string]any) ([]ReviewAnswer, error) {
+	var phaseKey string
+	if err := t.Pool.QueryRow(ctx, `SELECT phase_key FROM phase_attempts WHERE id::text = $1`, c.Attempt).Scan(&phaseKey); err != nil {
+		return nil, err
+	}
+	comments, err := loadReviewComments(ctx, t.Pool, c.Ticket, phaseKey)
+	if err != nil || len(comments) == 0 {
+		return nil, err
+	}
+	raw, _ := args["reviewComments"].([]any)
+	answers := make([]ReviewAnswer, len(comments))
+	for _, r := range raw {
+		m, _ := r.(map[string]any)
+		f, _ := m["n"].(float64)
+		n := int(f)
+		if n < 1 || n > len(comments) || float64(n) != f {
+			return nil, fmt.Errorf("reviewComments: %v is not a comment number; the brief numbers them 1 to %d", m["n"], len(comments))
+		}
+		if answers[n-1].Verdict != "" {
+			return nil, fmt.Errorf("reviewComments: comment %d has more than one verdict", n)
+		}
+		verdict, reason := argString(m, "verdict"), argString(m, "reason")
+		if verdict != "fixed" && verdict != "invalid" {
+			return nil, fmt.Errorf(`reviewComments: comment %d needs the verdict "fixed" or "invalid"`, n)
+		}
+		if reason == "" {
+			return nil, fmt.Errorf("reviewComments: comment %d needs a reason", n)
+		}
+		answers[n-1] = ReviewAnswer{ReviewComment: comments[n-1], Verdict: verdict, Reason: clip(reason, 1000)}
+	}
+	var missing []string
+	for i, a := range answers {
+		if a.Verdict == "" {
+			missing = append(missing, strconv.Itoa(i+1))
+		}
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("reviewComments: give a verdict (fixed or invalid, with a reason) for comment(s) %s, then submit again",
+			strings.Join(missing, ", "))
+	}
+	return answers, nil
 }
 
 // ConflictTask is the task type of a conflict resolver run on a merge phase.

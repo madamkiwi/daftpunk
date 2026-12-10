@@ -215,6 +215,8 @@ func (c *Client) MergePR(ctx context.Context, owner, repo string, number int, sh
 
 // ReviewThread is one review thread on a pull request, described by its first comment.
 type ReviewThread struct {
+	// ID is GitHub's node ID for the thread. It stays the same as commits are added.
+	ID       string
 	Resolved bool
 	Outdated bool
 	Author   string
@@ -228,7 +230,7 @@ const reviewThreadsQuery = `query($owner: String!, $name: String!, $number: Int!
     pullRequest(number: $number) {
       reviewThreads(first: 100, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved isOutdated path line originalLine comments(first: 1) { nodes { body author { login } } } }
+        nodes { id isResolved isOutdated path line originalLine comments(first: 1) { nodes { body author { login } } } }
       }
     }
   }
@@ -248,6 +250,7 @@ func (c *Client) ReviewThreads(ctx context.Context, owner, repo string, number i
 				PullRequest struct {
 					ReviewThreads struct {
 						Nodes []struct {
+							ID           string `json:"id"`
 							IsResolved   bool   `json:"isResolved"`
 							IsOutdated   bool   `json:"isOutdated"`
 							Path         string `json:"path"`
@@ -270,7 +273,7 @@ func (c *Client) ReviewThreads(ctx context.Context, owner, repo string, number i
 	threads := []ReviewThread{}
 	if err := decodeStream(out, func(p page) {
 		for _, n := range p.Data.Repository.PullRequest.ReviewThreads.Nodes {
-			t := ReviewThread{Resolved: n.IsResolved, Outdated: n.IsOutdated, Path: n.Path}
+			t := ReviewThread{ID: n.ID, Resolved: n.IsResolved, Outdated: n.IsOutdated, Path: n.Path}
 			if n.Line != nil {
 				t.Line = *n.Line
 			} else if n.OriginalLine != nil {

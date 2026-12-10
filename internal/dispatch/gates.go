@@ -218,6 +218,15 @@ func (d *Dispatcher) gate(ctx context.Context, s step) (bool, error) {
 					waits = append(waits, "cancelled checks to run again ("+strings.Join(rerun, ", ")+")")
 					break
 				}
+				// A review bot's failing check whose comments the worker has all answered is passed
+				// over: only a person resolving the threads would turn it green.
+				if waived, err := d.waiveReviewBotChecks(ctx, s, pr, failing); err != nil {
+					return false, err
+				} else if waived {
+					output["waivedChecks"] = failing
+					failing = nil
+					break
+				}
 				// Review bots often report a failing check along with their comments, so the worker
 				// gets the comments on this same trip back. A read failure only loses the comments.
 				msg := "checks failed on " + shortSHA(pr.Head.SHA) + ": " + strings.Join(failing, ", ")

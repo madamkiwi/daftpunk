@@ -46,6 +46,11 @@ func (d *Dispatcher) merge(ctx context.Context, s step) (bool, error) {
 	case pr.Draft:
 		return note("the pull request is a draft")
 	}
+	// Review-bot checks the gate passed over on this head stay passed over here, or the ticket would
+	// bounce between the gate and this phase. GitHub still refuses the merge if its rules need them.
+	if failing, err = d.withoutWaivedChecks(ctx, s.ticket, pr.Head.SHA, failing); err != nil {
+		return false, err
+	}
 	if len(failing) > 0 {
 		if rerun, err := d.rerunCancelled(ctx, s, pr, cancelled); err != nil || len(rerun) > 0 {
 			if err != nil {
