@@ -1192,6 +1192,8 @@ export interface components {
                 addressReviewComments?: boolean;
                 /** @description GitHub logins whose review threads are sent back, such as greptile-apps[bot]. */
                 reviewCommentAuthors?: string[];
+                /** @description Checks that review bots report, such as Greptile Review. When these are the only failing checks and the worker has given a verdict on every open comment from the listed authors, the checks gate passes instead of sending the ticket back. */
+                reviewBotChecks?: string[];
                 runMinutes?: number;
                 /** @description Maps "owner/repo" to a command and its arguments, run once by the server in a ticket's new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs. */
                 setupCommands?: {

@@ -1952,6 +1952,9 @@ type Settings struct {
 		// Publish Push the ticket branch and open its pull request, under your name, when a worker submits. Workers never push themselves. Off by default.
 		Publish *bool `json:"publish,omitempty"`
 
+		// ReviewBotChecks Checks that review bots report, such as Greptile Review. When these are the only failing checks and the worker has given a verdict on every open comment from the listed authors, the checks gate passes instead of sending the ticket back.
+		ReviewBotChecks *[]string `json:"reviewBotChecks,omitempty"`
+
 		// ReviewCommentAuthors GitHub logins whose review threads are sent back, such as greptile-apps[bot].
 		ReviewCommentAuthors *[]string `json:"reviewCommentAuthors,omitempty"`
 		RunMinutes           *int      `json:"runMinutes,omitempty"`

@@ -62,6 +62,10 @@ type DispatchSettings struct {
 	// ReviewCommentAuthors are the GitHub logins whose threads are sent back, such as
 	// "greptile-apps[bot]". Add a person's login to include that reviewer.
 	ReviewCommentAuthors []string `json:"reviewCommentAuthors"`
+	// ReviewBotChecks names the checks review bots report, such as "Greptile Review". When every
+	// failing check is one of these and the worker has given a verdict on every open comment from
+	// ReviewCommentAuthors, the checks gate passes instead of sending the ticket back again.
+	ReviewBotChecks []string `json:"reviewBotChecks"`
 	// RunMinutes caps one worker run. It stays under the worker credential's one-hour life.
 	RunMinutes int `json:"runMinutes"`
 	// SetupCommands maps "owner/repo" to a command and its arguments (for example
@@ -211,7 +215,7 @@ func (d Defaults) settings() Settings {
 		Delivery:        DeliverySettings{Mode: "trunk", MaxBranchAgeHours: 48},
 		GitHub:          GitHubSettings{Projects: []ProjectRef{}, PollSeconds: 60},
 		Dispatch: DispatchSettings{Concurrency: 2, LeaseSeconds: 120, MaxExits: 3, RunMinutes: 50, SetupMinutes: 10,
-			ReviewCommentAuthors: []string{"greptile-apps[bot]"}},
+			ReviewCommentAuthors: []string{"greptile-apps[bot]"}, ReviewBotChecks: []string{"Greptile Review"}},
 	}
 }
 
@@ -420,6 +424,7 @@ func clone(s Settings) Settings {
 	s.GitHub.Projects = append([]ProjectRef{}, s.GitHub.Projects...)
 	s.Review.Intake.Repos = append([]string(nil), s.Review.Intake.Repos...)
 	s.Dispatch.ReviewCommentAuthors = append([]string(nil), s.Dispatch.ReviewCommentAuthors...)
+	s.Dispatch.ReviewBotChecks = append([]string(nil), s.Dispatch.ReviewBotChecks...)
 	sc := make(map[string][]string, len(s.Dispatch.SetupCommands))
 	for k, v := range s.Dispatch.SetupCommands {
 		sc[k] = append([]string(nil), v...)

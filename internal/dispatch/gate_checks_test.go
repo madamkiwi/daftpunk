@@ -45,7 +45,7 @@ func TestCheckFailingAfterTheGateSendsTheTicketBack(t *testing.T) {
 
 	gh.checks = []ghcli.Check{{Name: "build", State: "success"}, {Name: "Greptile Review", State: "failure"}}
 	gh.threads = []ghcli.ReviewThread{greptileThread()}
-	args, _, _ := en.worker([]string{"claim\t{}", "submit\t{\"summary\":\"Fixed\"}"}, nil)
+	args, _, _ := en.worker([]string{"claim\t{}", submitFixed}, nil)
 	en.dispatch() // the merge phase sees the failure and rewinds to the gate
 	en.dispatch() // the gate fails and loops back to implement
 

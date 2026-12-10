@@ -1121,6 +1121,7 @@ components:
             maxExits: { type: integer, minimum: 1, description: Exits without submitting before the ticket waits for you. }
             addressReviewComments: { type: boolean, description: "Send a ticket back to its worker, once per pull request head, when the pull request has unresolved review threads from the listed authors. Daftpunk never replies to or resolves threads. Off by default." }
             reviewCommentAuthors: { type: array, items: { type: string }, description: "GitHub logins whose review threads are sent back, such as greptile-apps[bot]." }
+            reviewBotChecks: { type: array, items: { type: string }, description: "Checks that review bots report, such as Greptile Review. When these are the only failing checks and the worker has given a verdict on every open comment from the listed authors, the checks gate passes instead of sending the ticket back." }
             runMinutes: { type: integer, minimum: 1, maximum: 55 }
             setupCommands:
               type: object

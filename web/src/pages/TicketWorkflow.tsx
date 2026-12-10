@@ -286,6 +286,8 @@ const eventText: Record<string, string> = {
   branch_sync_skipped: "did not bring in new pull request commits because of uncommitted changes",
   review_comments_sent: "sent unresolved review comments back to the worker",
   checks_rerun: "ran cancelled checks again",
+  review_comments_answered: "the worker gave a verdict on each review comment",
+  review_bot_checks_waived: "passed over the review bot's failing check, since every comment has a verdict",
   conflict_resolved: "conflicts resolved",
   merged: "merged",
   phase_released: "checking again",

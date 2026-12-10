@@ -504,7 +504,7 @@ function Dispatch() {
             <input type="checkbox" checked={!!d.merge} onChange={(e) => save.mutate({ merge: e.target.checked })} className="accent-[#3ef08f]" />
             Merge
           </label>
-          <label className="flex items-center gap-1.5" title="When a pull request has unresolved review threads from the authors listed in dispatch.reviewCommentAuthors (greptile-apps[bot] by default), send the ticket back to its worker once per head commit. Daftpunk never replies to or resolves threads.">
+          <label className="flex items-center gap-1.5" title="When a pull request has unresolved review threads from the authors listed in dispatch.reviewCommentAuthors (greptile-apps[bot] by default), send the ticket back to its worker once per head commit. The worker marks each comment fixed or invalid, and a marked comment is not sent again. Once every comment is marked, a failing check from dispatch.reviewBotChecks (Greptile Review by default) no longer sends the ticket back. Daftpunk never replies to or resolves threads.">
             <input type="checkbox" checked={!!d.addressReviewComments} onChange={(e) => save.mutate({ addressReviewComments: e.target.checked })} className="accent-[#3ef08f]" />
             Address review comments
           </label>
