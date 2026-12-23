@@ -20,6 +20,8 @@ type PhaseView struct {
 	ApprovedAt    *time.Time `json:"approvedAt"`
 	Current       bool       `json:"current"`
 	ApprovalAsked bool       `json:"approvalAsked"`
+	// Output is what a finished run_command phase printed, for the operator to read before approving.
+	Output string `json:"output"`
 }
 
 // TicketWorkflow is the workflow pinned to a ticket and where the ticket is in it.
@@ -50,12 +52,12 @@ func (s *Store) ForTicket(ctx context.Context, ticketID string) (*TicketWorkflow
 		return nil, err
 	}
 	type latest struct {
-		id, status, errMsg string
-		approved           *time.Time
-		count              int
+		id, status, errMsg, output string
+		approved                   *time.Time
+		count                      int
 	}
 	byKey := map[string]latest{}
-	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (phase_key) phase_key, id::text, status, error, approved_at,
+	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (phase_key) phase_key, id::text, status, error, coalesce(output->>'output', ''), approved_at,
 			count(*) OVER (PARTITION BY phase_key)
 		FROM phase_attempts WHERE ticket_id::text = $1 AND run = $2 ORDER BY phase_key, attempt DESC`, ticketID, run)
 	if err != nil {
@@ -64,7 +66,7 @@ func (s *Store) ForTicket(ctx context.Context, ticketID string) (*TicketWorkflow
 	for rows.Next() {
 		var k string
 		var l latest
-		if err := rows.Scan(&k, &l.id, &l.status, &l.errMsg, &l.approved, &l.count); err != nil {
+		if err := rows.Scan(&k, &l.id, &l.status, &l.errMsg, &l.output, &l.approved, &l.count); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -79,6 +81,9 @@ func (s *Store) ForTicket(ctx context.Context, ticketID string) (*TicketWorkflow
 		if l, ok := byKey[p.Key]; ok {
 			id := l.id
 			v.Status, v.Attempts, v.AttemptID, v.Error, v.ApprovedAt = l.status, l.count, &id, l.errMsg, l.approved
+			if p.Action == "run_command" {
+				v.Output = l.output
+			}
 			v.Current = currentAttempt != nil && *currentAttempt == l.id
 		}
 		tw.Phases = append(tw.Phases, v)

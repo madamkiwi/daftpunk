@@ -6,6 +6,7 @@ import { Ago } from "../components/Refs";
 function kind(p: Phase) {
   if (p.type === "agent") return p.taskType ?? "agent";
   if (p.type === "gate") return (p.conditions ?? []).map((c) => c.type.replaceAll("_", " ")).join(" + ");
+  if (p.type === "action" && p.action === "run_command") return `command ${p.command ?? ""}`;
   if (p.type === "action") return p.action?.replaceAll("_", " ") ?? "action";
   return `external ${p.external?.mode ?? ""}`;
 }

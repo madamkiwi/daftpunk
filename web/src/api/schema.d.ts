@@ -1201,6 +1201,10 @@ export interface components {
                 };
                 /** @description Time limit for one setup command. */
                 setupMinutes?: number;
+                /** @description The only commands a workflow's run_command phase can run, by name. None by default. */
+                commands?: {
+                    [key: string]: components["schemas"]["Command"];
+                };
             };
             reports?: {
                 /** @description Let you post project status updates to the GitHub Project, under your name. Off by default; previews always work. */
@@ -1215,6 +1219,16 @@ export interface components {
                 /** @description File tickets created in daftpunk as issues and add them to the project, under your name. Off by default. */
                 fileIssues?: boolean;
             };
+        };
+        Command: {
+            /** @description The owner/repo whose tickets may run it. */
+            repo: string;
+            /** @description Absolute path of the folder it runs in: your own checkout, not a ticket's worktree. DAFTPUNK_WORKTREE holds the worktree's path. */
+            dir: string;
+            /** @description The program and its arguments. No shell is involved. */
+            command: string[];
+            /** @description Time limit for one run (0 means the default */
+            minutes?: number;
         };
         ProjectRef: {
             /** @description Organisation or user login. */
@@ -1449,7 +1463,9 @@ export interface components {
                 timeoutMinutes?: number;
             };
             /** @enum {string} */
-            action?: "merge_pr";
+            action?: "merge_pr" | "run_command";
+            /** @description The name of a command in dispatch.commands */
+            command?: string;
             onFailure?: {
                 jumpTo: string;
                 maxIterations: number;
@@ -1466,6 +1482,8 @@ export interface components {
             approvedAt: string | null;
             current: boolean;
             approvalAsked: boolean;
+            /** @description What a finished run_command phase printed. */
+            output: string;
         };
         TicketWorkflow: {
             workflowId: string;
@@ -1514,7 +1532,7 @@ export interface components {
             /** Format: date-time */
             at: string | null;
             started: number;
-            /** @description Ready agent phases on projects with dispatch on. */
+            /** @description Ready agent and run_command phases on projects with dispatch on. */
             ready: number;
             /** @description Why workers were not started */
             skipped: string;

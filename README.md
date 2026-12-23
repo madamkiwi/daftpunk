@@ -26,6 +26,8 @@ trust them with too much.
 - **Picks up what your monitors find.** A label rule starts a workflow on any issue that carries
   its label, so an issue filed by a nightly job or an alert is investigated without you
   attaching anything. See [Monitoring](#monitoring).
+- **Runs your own commands as steps.** A workflow can run a command you set in settings, show you
+  what it printed, and wait for your approval before the next one. See [Commands](#commands).
 
 ## Safe by default
 
@@ -132,6 +134,40 @@ dispatch concurrency limits how many run at once.
 - The **Status updates** page totals a project's worker runs and their cost for the period, and
   `GET /api/v1/runs` lists each run with its cost.
 - The dispatch line on the settings page counts the tickets label rules started on the last pass.
+
+## Commands
+
+Some work is not a code change: a report, an export, an import that needs your approval first. A
+workflow phase of type `action` with the action `run_command` runs one command you set in settings.
+
+The workflow only **names** the command. What runs is in your settings, so neither an issue nor a
+worker can change it:
+
+```bash
+curl -X PATCH localhost:8090/api/v1/settings -H 'Content-Type: application/json' -d '{
+  "dispatch": {"commands": {"weekly-report": {
+    "repo": "OWNER/REPO", "dir": "/absolute/path/to/your/checkout",
+    "command": ["node", "scripts/report.ts"], "minutes": 10}}}}'
+
+curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json' -d '{
+  "name": "Weekly report", "phases": [
+    {"key": "report", "name": "Report", "type": "action", "action": "run_command", "command": "weekly-report"},
+    {"key": "decide", "name": "Decide", "type": "gate", "conditions": [{"type": "human_approval", "prompt": "Read the report."}]}]}'
+```
+
+- It runs only for tickets of the repository in `repo`, on projects with dispatch on.
+- It runs in `dir`, your own checkout, not in the ticket's worktree. A worker's changes to a script
+  in the worktree therefore never decide what runs. `DAFTPUNK_WORKTREE` holds the worktree's path and
+  `DAFTPUNK_TICKET` the issue, so the command can hand files to a worker and take files back.
+- It gets the server's environment without daftpunk's own settings. Keep a secret in a file that the
+  command reads, not in the command line.
+- The end of what it printed is kept with the ticket, shown on its page, and given to later workers.
+  **Do not print secrets.**
+- It runs once. If it fails, runs out of time, or the server stops, the phase fails and waits for
+  you, because the command may have written something.
+
+A worker runs as your user and has a shell, so it could read or change files in `dir` if something
+it read talked it into that. Do not treat `dir` as protected from workers.
 
 ## Develop
 

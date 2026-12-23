@@ -9,7 +9,7 @@
 //     webhooks, and outbound HTTP checks are evaluated by the dispatcher's reconcile loop. An unmet
 //     gate is blocked.
 //   - external: calls another system, waits for a signed callback, or polls.
-//   - action: a named handler, mainly merging the pull request.
+//   - action: a named handler: merging the pull request, or running a command the operator set.
 //
 // A phase may name a phase to jump to when it fails, up to a maximum number of iterations; past
 // that it is failed and waits for the operator.
@@ -43,6 +43,8 @@ type Phase struct {
 
 	// Action phases.
 	Action string `json:"action,omitempty"`
+	// Command names one of the operator's commands (settings dispatch.commands), for run_command.
+	Command string `json:"command,omitempty"`
 
 	OnFailure *OnFailure `json:"onFailure,omitempty"`
 	// TicketState overrides the state the ticket enters when this phase starts.
@@ -78,7 +80,7 @@ var (
 	phaseTypes     = []string{"agent", "gate", "external", "action"}
 	conditionTypes = []string{"github_checks", "human_approval", "webhook", "http_check"}
 	externalModes  = []string{"call", "callback", "poll"}
-	actions        = []string{"merge_pr"}
+	actions        = []string{"merge_pr", "run_command"}
 	keyRe          = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
 )
 
@@ -139,6 +141,9 @@ func Validate(phases []Phase) []string {
 		case "action":
 			if !in(p.Action, actions) {
 				problems = append(problems, fmt.Sprintf("%s: action must be one of %s", where, strings.Join(actions, ", ")))
+			}
+			if p.Action == "run_command" && !keyRe.MatchString(p.Command) {
+				problems = append(problems, where+": run_command needs the name of a command in dispatch.commands")
 			}
 		default:
 			problems = append(problems, fmt.Sprintf("%s: type must be one of %s", where, strings.Join(phaseTypes, ", ")))
