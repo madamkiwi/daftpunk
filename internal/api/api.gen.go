@@ -151,13 +151,16 @@ func (e NewTicketPriority) Valid() bool {
 
 // Defines values for PhaseAction.
 const (
-	PhaseActionMergePr PhaseAction = "merge_pr"
+	PhaseActionMergePr    PhaseAction = "merge_pr"
+	PhaseActionRunCommand PhaseAction = "run_command"
 )
 
 // Valid indicates whether the value is a known member of the PhaseAction enum.
 func (e PhaseAction) Valid() bool {
 	switch e {
 	case PhaseActionMergePr:
+		return true
+	case PhaseActionRunCommand:
 		return true
 	default:
 		return false
@@ -271,13 +274,16 @@ func (e PhaseConditionType) Valid() bool {
 
 // Defines values for PhaseViewAction.
 const (
-	PhaseViewActionMergePr PhaseViewAction = "merge_pr"
+	PhaseViewActionMergePr    PhaseViewAction = "merge_pr"
+	PhaseViewActionRunCommand PhaseViewAction = "run_command"
 )
 
 // Valid indicates whether the value is a known member of the PhaseViewAction enum.
 func (e PhaseViewAction) Valid() bool {
 	switch e {
 	case PhaseViewActionMergePr:
+		return true
+	case PhaseViewActionRunCommand:
 		return true
 	default:
 		return false
@@ -1181,6 +1187,21 @@ type CollectorPass struct {
 	Sessions *int `json:"sessions,omitempty"`
 }
 
+// Command defines model for Command.
+type Command struct {
+	// Command The program and its arguments. No shell is involved.
+	Command []string `json:"command"`
+
+	// Dir Absolute path of the folder it runs in: your own checkout, not a ticket's worktree. DAFTPUNK_WORKTREE holds the worktree's path.
+	Dir string `json:"dir"`
+
+	// Minutes Time limit for one run (0 means the default
+	Minutes *int `json:"minutes,omitempty"`
+
+	// Repo The owner/repo whose tickets may run it.
+	Repo string `json:"repo"`
+}
+
 // Dependency defines model for Dependency.
 type Dependency struct {
 	Number int    `json:"number"`
@@ -1203,7 +1224,7 @@ type DispatchPass struct {
 	// PhasesMoved Gates
 	PhasesMoved int `json:"phasesMoved"`
 
-	// Ready Ready agent phases on projects with dispatch on.
+	// Ready Ready agent and run_command phases on projects with dispatch on.
 	Ready int `json:"ready"`
 
 	// RuleStarted Tickets a project's label rule attached and started on this pass.
@@ -1457,7 +1478,10 @@ type OverviewRun struct {
 
 // Phase defines model for Phase.
 type Phase struct {
-	Action     *PhaseAction      `json:"action,omitempty"`
+	Action *PhaseAction `json:"action,omitempty"`
+
+	// Command The name of a command in dispatch.commands
+	Command    *string           `json:"command,omitempty"`
 	Conditions *[]PhaseCondition `json:"conditions,omitempty"`
 	External   *struct {
 		Mode           PhaseExternalMode `json:"mode"`
@@ -1503,15 +1527,18 @@ type PhaseConditionType string
 
 // PhaseView defines model for PhaseView.
 type PhaseView struct {
-	Action        *PhaseViewAction  `json:"action,omitempty"`
-	ApprovalAsked bool              `json:"approvalAsked"`
-	ApprovedAt    *time.Time        `json:"approvedAt"`
-	AttemptId     *string           `json:"attemptId"`
-	Attempts      int               `json:"attempts"`
-	Conditions    *[]PhaseCondition `json:"conditions,omitempty"`
-	Current       bool              `json:"current"`
-	Error         string            `json:"error"`
-	External      *struct {
+	Action        *PhaseViewAction `json:"action,omitempty"`
+	ApprovalAsked bool             `json:"approvalAsked"`
+	ApprovedAt    *time.Time       `json:"approvedAt"`
+	AttemptId     *string          `json:"attemptId"`
+	Attempts      int              `json:"attempts"`
+
+	// Command The name of a command in dispatch.commands
+	Command    *string           `json:"command,omitempty"`
+	Conditions *[]PhaseCondition `json:"conditions,omitempty"`
+	Current    bool              `json:"current"`
+	Error      string            `json:"error"`
+	External   *struct {
 		Mode           PhaseViewExternalMode `json:"mode"`
 		PollSeconds    *int                  `json:"pollSeconds,omitempty"`
 		TimeoutMinutes *int                  `json:"timeoutMinutes,omitempty"`
@@ -1524,6 +1551,9 @@ type PhaseView struct {
 		JumpTo        string `json:"jumpTo"`
 		MaxIterations int    `json:"maxIterations"`
 	} `json:"onFailure,omitempty"`
+
+	// Output What a finished run_command phase printed.
+	Output      string             `json:"output"`
 	Status      PhaseViewStatus    `json:"status"`
 	TaskType    *PhaseViewTaskType `json:"taskType,omitempty"`
 	TicketState *TicketState       `json:"ticketState,omitempty"`
@@ -1937,8 +1967,11 @@ type Settings struct {
 	Dispatch *struct {
 		// AddressReviewComments Send a ticket back to its worker, once per pull request head, when the pull request has unresolved review threads from the listed authors. Daftpunk never replies to or resolves threads. Off by default.
 		AddressReviewComments *bool `json:"addressReviewComments,omitempty"`
-		Concurrency           *int  `json:"concurrency,omitempty"`
-		LeaseSeconds          *int  `json:"leaseSeconds,omitempty"`
+
+		// Commands The only commands a workflow's run_command phase can run, by name. None by default.
+		Commands     *map[string]Command `json:"commands,omitempty"`
+		Concurrency  *int                `json:"concurrency,omitempty"`
+		LeaseSeconds *int                `json:"leaseSeconds,omitempty"`
 
 		// MaxExits Exits without submitting before the ticket waits for you.
 		MaxExits *int `json:"maxExits,omitempty"`

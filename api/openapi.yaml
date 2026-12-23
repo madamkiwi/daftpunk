@@ -1128,6 +1128,10 @@ components:
               description: 'Maps "owner/repo" to a command and its arguments, run once by the server in a ticket''s new worktree (for example pnpm install --frozen-lockfile). No entry means nothing runs.'
               additionalProperties: { type: array, items: { type: string } }
             setupMinutes: { type: integer, minimum: 1, maximum: 60, description: Time limit for one setup command. }
+            commands:
+              type: object
+              description: The only commands a workflow's run_command phase can run, by name. None by default.
+              additionalProperties: { $ref: "#/components/schemas/Command" }
         reports:
           type: object
           properties:
@@ -1142,6 +1146,14 @@ components:
               items: { $ref: "#/components/schemas/ProjectRef" }
             pollSeconds: { type: integer, minimum: 30, description: How often followed projects are read (default 60). }
             fileIssues: { type: boolean, description: "File tickets created in daftpunk as issues and add them to the project, under your name. Off by default." }
+    Command:
+      type: object
+      required: [repo, dir, command]
+      properties:
+        repo: { type: string, description: The owner/repo whose tickets may run it. }
+        dir: { type: string, description: "Absolute path of the folder it runs in: your own checkout, not a ticket's worktree. DAFTPUNK_WORKTREE holds the worktree's path." }
+        command: { type: array, items: { type: string }, description: The program and its arguments. No shell is involved. }
+        minutes: { type: integer, minimum: 0, maximum: 120, description: Time limit for one run (0 means the default, 10). }
     ProjectRef:
       type: object
       required: [owner, number]
@@ -1352,7 +1364,8 @@ components:
             url: { type: string }
             pollSeconds: { type: integer }
             timeoutMinutes: { type: integer }
-        action: { type: string, enum: [merge_pr] }
+        action: { type: string, enum: [merge_pr, run_command] }
+        command: { type: string, description: The name of a command in dispatch.commands, for run_command. }
         onFailure:
           type: object
           required: [jumpTo, maxIterations]
@@ -1364,7 +1377,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Phase"
         - type: object
-          required: [status, attempts, attemptId, error, approvedAt, current, approvalAsked]
+          required: [status, attempts, attemptId, error, approvedAt, current, approvalAsked, output]
           properties:
             status: { type: string, enum: [pending, ready, running, blocked, failed, succeeded, cancelled] }
             attempts: { type: integer }
@@ -1373,6 +1386,7 @@ components:
             approvedAt: { type: string, format: date-time, nullable: true }
             current: { type: boolean }
             approvalAsked: { type: boolean }
+            output: { type: string, description: What a finished run_command phase printed. }
     TicketWorkflow:
       type: object
       nullable: true
@@ -1427,7 +1441,7 @@ components:
       properties:
         at: { type: string, format: date-time, nullable: true }
         started: { type: integer }
-        ready: { type: integer, description: Ready agent phases on projects with dispatch on. }
+        ready: { type: integer, description: Ready agent and run_command phases on projects with dispatch on. }
         skipped: { type: string, description: Why workers were not started, when they were not. }
         worktreesRemoved: { type: integer }
         phasesMoved: { type: integer, description: Gates, external phases, and merges that moved on this pass. }

@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -75,6 +77,25 @@ type DispatchSettings struct {
 	SetupCommands map[string][]string `json:"setupCommands"`
 	// SetupMinutes caps one setup command.
 	SetupMinutes int `json:"setupMinutes"`
+	// Commands are the only commands a workflow's run_command phase can run, by name. A workflow
+	// says which one; what it runs is set here, by the operator. None by default.
+	Commands map[string]Command `json:"commands"`
+}
+
+// DefaultCommandMinutes is a command's time limit when it sets none.
+const DefaultCommandMinutes = 10
+
+// Command is one command a workflow may run.
+type Command struct {
+	// Repo is the "owner/repo" whose tickets may run it.
+	Repo string `json:"repo"`
+	// Dir is the folder it runs in: the operator's own checkout, not a ticket's worktree, so a
+	// worker's changes never decide what runs. DAFTPUNK_WORKTREE tells it where the worktree is.
+	Dir string `json:"dir"`
+	// Command is the program and its arguments. No shell is involved.
+	Command []string `json:"command"`
+	// Minutes caps one run. Zero means DefaultCommandMinutes.
+	Minutes int `json:"minutes"`
 }
 
 // GitHubSettings controls the GitHub Issues and Projects sync. It only reads in this stage.
@@ -283,6 +304,24 @@ func (s Settings) Validate() error {
 			problems = append(problems, fmt.Sprintf("dispatch.setupCommands: the command for %s is empty", repo))
 		}
 	}
+	for name, c := range s.Dispatch.Commands {
+		where := fmt.Sprintf("dispatch.commands: %q", name)
+		if !commandName.MatchString(name) {
+			problems = append(problems, where+" must be lower case letters, digits, - or _")
+		}
+		if parts := strings.Split(c.Repo, "/"); len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			problems = append(problems, where+" needs a repo, as owner/repo")
+		}
+		if !filepath.IsAbs(c.Dir) {
+			problems = append(problems, where+" needs dir, as an absolute path")
+		}
+		if len(c.Command) == 0 || strings.TrimSpace(c.Command[0]) == "" {
+			problems = append(problems, where+" needs a command")
+		}
+		if c.Minutes < 0 || c.Minutes > 120 {
+			problems = append(problems, where+" minutes must be between 1 and 120")
+		}
+	}
 	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
 		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)
 	}
@@ -291,6 +330,8 @@ func (s Settings) Validate() error {
 	}
 	return nil
 }
+
+var commandName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
 
 type ValidationError struct{ Problems []string }
 
@@ -430,6 +471,12 @@ func clone(s Settings) Settings {
 		sc[k] = append([]string(nil), v...)
 	}
 	s.Dispatch.SetupCommands = sc
+	cmds := make(map[string]Command, len(s.Dispatch.Commands))
+	for k, v := range s.Dispatch.Commands {
+		v.Command = append([]string(nil), v.Command...)
+		cmds[k] = v
+	}
+	s.Dispatch.Commands = cmds
 	return s
 }
 

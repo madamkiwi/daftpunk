@@ -270,7 +270,7 @@ func (d *Dispatcher) candidates(ctx context.Context) ([]candidate, error) {
 			continue
 		}
 		for _, p := range phases {
-			if p.Key == key && p.Type == "agent" {
+			if p.Key == key && (p.Type == "agent" || isCommand(p)) {
 				c.phase = p
 				out = append(out, c)
 			}
@@ -294,8 +294,12 @@ func (d *Dispatcher) launch(ctx context.Context, c candidate) bool {
 		}
 		return false
 	}
+	kind := c.phase.TaskType
+	if isCommand(c.phase) {
+		kind = "command"
+	}
 	d.mu.Lock()
-	d.running[c.attempt] = Running{TicketID: c.ticket, AttemptID: c.attempt, Phase: c.phase.Key, TaskType: c.phase.TaskType,
+	d.running[c.attempt] = Running{TicketID: c.ticket, AttemptID: c.attempt, Phase: c.phase.Key, TaskType: kind,
 		StartedAt: time.Now()}
 	d.mu.Unlock()
 	d.wg.Add(1)
@@ -367,6 +371,10 @@ func DryRunEnv(dataDir string) []string {
 func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 	bg := context.WithoutCancel(ctx)
 	defer func() { _ = d.Leases.Release(bg, c.ticket, c.attempt) }()
+	if isCommand(c.phase) {
+		d.runCommand(ctx, c, ttl)
+		return
+	}
 	cur := d.Settings.Get()
 	role := RoleFor(c.phase.TaskType)
 	readOnly := roles.ReadOnly(role)
@@ -438,24 +446,7 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(cur.Dispatch.RunMinutes)*time.Minute)
 	defer cancel()
-	leaseLost := make(chan struct{})
-	go func() {
-		t := time.NewTicker(ttl / 3)
-		defer t.Stop()
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case <-t.C:
-				if err := d.Leases.Renew(bg, c.ticket, c.attempt, ttl); err != nil {
-					d.log().Warn("dispatch: lease renewal failed; stopping the worker", "ticket", c.ticket, "error", err)
-					close(leaseLost)
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	leaseLost := d.holdLease(runCtx, cancel, c, ttl)
 
 	subject := b.Ref
 	runID, _, runErr := d.Runs.Execute(runCtx, runs.Spec{Kind: "dispatch", Subject: subject, Role: role, Worker: worker, Request: req})
@@ -493,6 +484,30 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 		}
 	}
 	requeue(why)
+}
+
+// holdLease renews the ticket's lease until runCtx ends. When a renewal fails it closes the
+// returned channel and calls cancel, which stops the run.
+func (d *Dispatcher) holdLease(runCtx context.Context, cancel context.CancelFunc, c candidate, ttl time.Duration) <-chan struct{} {
+	lost := make(chan struct{})
+	go func() {
+		t := time.NewTicker(ttl / 3)
+		defer t.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-t.C:
+				if err := d.Leases.Renew(context.WithoutCancel(runCtx), c.ticket, c.attempt, ttl); err != nil {
+					d.log().Warn("dispatch: lease renewal failed; stopping the run", "ticket", c.ticket, "error", err)
+					close(lost)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return lost
 }
 
 // writeMCPConfig writes the worker's tool configuration, with its credential, outside any

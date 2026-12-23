@@ -19,6 +19,7 @@ function useTicketStep(id: string) {
 function phaseKind(p: PhaseView) {
   if (p.type === "agent") return p.taskType ?? "agent";
   if (p.type === "gate") return (p.conditions ?? []).map((c) => c.type.replaceAll("_", " ")).join(" + ");
+  if (p.type === "action" && p.action === "run_command") return `command ${p.command ?? ""}`;
   if (p.type === "action") return p.action?.replaceAll("_", " ") ?? "action";
   return `external ${p.external?.mode ?? ""}`;
 }
@@ -72,7 +73,13 @@ function PhaseRow({ p, i, t, step }: { p: PhaseView; i: number; t: TicketDetail;
         {p.approvalAsked && (p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt && (
           <div className="text-[11.5px] text-amber-100/70">{(p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt}</div>
         )}
-        {p.error && <div className="text-[11.5px] text-red-300/90">{p.error}</div>}
+        {p.error && <div className="whitespace-pre-wrap text-[11.5px] text-red-300/90">{p.error}</div>}
+        {p.output && (
+          <details open={p.status === "succeeded"} className="text-[11.5px] text-white/65">
+            <summary className="cursor-pointer text-white/45">What it printed</summary>
+            <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-white/10 bg-black/30 p-2 font-mono text-[11px]">{p.output}</pre>
+          </details>
+        )}
         {p.current && p.attemptId && needsHook(p) && <HookInfo ticketId={t.id} attemptId={p.attemptId} />}
         {p.current && t.blockedReason && p.status === "blocked" && <div className="text-[11.5px] text-white/45">{t.blockedReason}</div>}
       </div>
@@ -279,6 +286,7 @@ const eventText: Record<string, string> = {
   pushed: "pushed the branch",
   pull_request_opened: "opened the pull request",
   publish_failed: "publishing failed",
+  command_run: "ran one of your commands",
   worktree_setup: "ran the repository setup command in the new worktree",
   branch_updated: "brought the branch up to date",
   branch_synced: "brought in new commits from the pull request branch",
