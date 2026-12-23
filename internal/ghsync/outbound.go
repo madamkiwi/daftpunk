@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,13 +13,16 @@ import (
 	"github.com/madamkiwi/daftpunk/internal/tickets"
 )
 
-// Writer is the part of the gh client outbound filing uses. Every call but Login and
-// FindIssueByMarker writes to GitHub under the operator's name.
+// Writer is the part of the gh client outbound filing uses. Every call but Login,
+// FindIssueByMarker, and HasIssueComment writes to GitHub under the operator's name.
 type Writer interface {
 	Login(ctx context.Context) (string, error)
 	CreateIssue(ctx context.Context, owner, repo, title, body string) (*ghcli.Issue, error)
 	FindIssueByMarker(ctx context.Context, owner, repo, creator, marker string) (*ghcli.Issue, error)
 	AddToProject(ctx context.Context, projectID, contentID string) (string, error)
+	HasIssueComment(ctx context.Context, owner, repo string, number int, marker string, since time.Time) (bool, error)
+	CommentOnIssue(ctx context.Context, owner, repo string, number int, body string) error
+	CloseIssue(ctx context.Context, owner, repo string, number int) error
 }
 
 // NewTicket is a ticket created in daftpunk. Its issue body has four parts: Abstract (the

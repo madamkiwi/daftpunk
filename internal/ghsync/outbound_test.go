@@ -21,6 +21,10 @@ type fakeWriter struct {
 	createErr     error
 	createUnknown bool
 	addUnknown    bool
+	comments      []string
+	closed        []int
+	readErr       error
+	closeErr      error
 }
 
 func (f *fakeWriter) Login(context.Context) (string, error) { return "operator", nil }

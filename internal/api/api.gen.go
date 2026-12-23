@@ -2006,6 +2006,9 @@ type Settings struct {
 
 	// Github GitHub Issues and Projects sync.
 	Github *struct {
+		// CloseIssues Comment on and close a ticket's issue when its workflow finishes without a pull request, under your name. Off by default.
+		CloseIssues *bool `json:"closeIssues,omitempty"`
+
 		// FileIssues File tickets created in daftpunk as issues and add them to the project, under your name. Off by default.
 		FileIssues *bool `json:"fileIssues,omitempty"`
 

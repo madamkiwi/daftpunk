@@ -302,6 +302,8 @@ const eventText: Record<string, string> = {
   created: "created in daftpunk",
   filed: "filed as an issue",
   filing_failed: "filing failed",
+  issue_closed: "commented on the issue and closed it",
+  issue_close_failed: "could not close the issue",
 };
 
 export function History({ id, updatedAt }: { id: string; updatedAt: string }) {

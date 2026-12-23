@@ -108,6 +108,9 @@ type GitHubSettings struct {
 	// FileIssues files tickets created in daftpunk as issues in their repository and adds them
 	// to the project, under the operator's name. Off by default.
 	FileIssues bool `json:"fileIssues"`
+	// CloseIssues comments on and closes a ticket's issue when its workflow finishes without a pull
+	// request, under the operator's name. Off by default.
+	CloseIssues bool `json:"closeIssues"`
 }
 
 // ProjectRef names a GitHub Project by its owner (an organisation or user login) and number.
