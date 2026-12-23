@@ -32,7 +32,7 @@ trust them with too much.
 ## Safe by default
 
 Nothing leaves your machine until you allow it. Reviews are dry runs, tickets stay local, and
-publishing, merging, and posting status updates each have their own switch, all off. Workers
+publishing, merging, closing issues, and posting status updates each have their own switch, all off. Workers
 cannot push or call GitHub themselves. While merging is off, nothing is merged; once it is on, a
 pull request merges as soon as its checks pass. No built-in workflow asks you before merging: Full
 Pipeline asks you to approve the plan, and Triage stops for your decision before any change.
@@ -163,6 +163,11 @@ curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json'
   command reads, not in the command line.
 - The end of what it printed is kept with the ticket, shown on its page, and given to later workers.
   **Do not print secrets.**
+- With **Close issues when a workflow finishes** on (settings page, off by default), a workflow that
+  finishes without a pull request gets a comment on its issue with what its last command printed, and
+  the issue is closed. In a public repository, anyone can read that comment. A workflow that writes
+  code, fails, or waits for you leaves its issue open, and so does one that finished before you turned
+  the switch on.
 - It runs once. If it fails, runs out of time, or the server stops, the phase fails and waits for
   you, because the command may have written something.
 

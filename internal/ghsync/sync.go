@@ -40,7 +40,8 @@ type Reader interface {
 type Service struct {
 	Pool *pgxpool.Pool
 	Gh   Reader
-	// Out files local tickets as issues when github.fileIssues is on. Nil means no writes.
+	// Out files local tickets as issues when github.fileIssues is on, and closes finished ones when
+	// github.closeIssues is on. Nil means no writes.
 	Out      Writer
 	Settings *settings.Store
 	Log      *slog.Logger
@@ -155,6 +156,8 @@ type PassResult struct {
 	Changed  int `json:"changed"`
 	// Filed counts local tickets filed as issues on this pass.
 	Filed int `json:"filed"`
+	// Closed counts issues closed on this pass because their workflow finished.
+	Closed int `json:"closed"`
 }
 
 // RunOnce syncs every followed project and marks the rest as no longer followed. One project
@@ -200,6 +203,11 @@ func (s *Service) RunOnce(ctx context.Context) (PassResult, error) {
 	res.Filed = filed
 	if err != nil {
 		s.log().Warn("filing tickets as issues failed", "error", err)
+	}
+	closed, err := s.CloseFinished(ctx)
+	res.Closed = closed
+	if err != nil {
+		s.log().Warn("closing finished issues failed", "error", err)
 	}
 	return res, nil
 }

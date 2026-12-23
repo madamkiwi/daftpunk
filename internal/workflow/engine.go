@@ -252,8 +252,13 @@ func advance(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, key, s
 	if i+1 < len(phases) {
 		return enter(ctx, tx, t, phases[i+1], source)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE tickets SET workflow_status = 'finished', current_phase = '', phase_status = '',
-			phase_attempt_id = NULL, blocked_reason = '', updated_at = now() WHERE id::text = $1`, t.id); err != nil {
+	// A pull request closes its own issue when it merges, and commits without one are not delivered
+	// yet. Only a workflow with neither asks the GitHub sync to close the issue.
+	if _, err := tx.Exec(ctx, `UPDATE tickets t SET workflow_status = 'finished', current_phase = '', phase_status = '',
+			phase_attempt_id = NULL, blocked_reason = '', updated_at = now(),
+			close_state = CASE WHEN t.kind = 'issue' AND t.pr_number IS NULL AND NOT $2 AND NOT EXISTS (SELECT 1 FROM phase_attempts a
+				WHERE a.ticket_id = t.id AND (a.output->>'commitsAhead')::int > 0) THEN 'pending' ELSE '' END
+			WHERE t.id::text = $1`, t.id, changesCode(phases)); err != nil {
 		return err
 	}
 	if err := tickets.Record(ctx, tx, t.id, "workflow_finished", t.state, t.state, source, nil); err != nil {
@@ -261,6 +266,16 @@ func advance(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, key, s
 	}
 	_, err := tickets.Transition(ctx, tx, t.id, "closed", tickets.SourceWorkflow, map[string]any{"reason": "workflow finished"})
 	return err
+}
+
+// changesCode reports whether a workflow has a step that writes code or merges it.
+func changesCode(phases []Phase) bool {
+	for _, p := range phases {
+		if p.TaskType == "executor" || p.Action == "merge_pr" {
+			return true
+		}
+	}
+	return false
 }
 
 type attemptRow struct {

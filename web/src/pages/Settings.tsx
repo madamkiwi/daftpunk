@@ -385,6 +385,25 @@ function FileIssuesSwitch() {
   );
 }
 
+// CloseIssuesSwitch turns on closing the issue of a workflow that finished without a pull request.
+function CloseIssuesSwitch() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const on = !!settings.data?.settings?.github?.closeIssues;
+  const save = useMutation({
+    mutationFn: (closeIssues: boolean) => unwrap(api.PATCH("/settings", { body: { github: { closeIssues } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-white/75"
+      title="When a workflow finishes without a pull request, comment on its issue with what the last command printed, and close it, under your GitHub name.">
+      <input type="checkbox" checked={on} onChange={(e) => save.mutate(e.target.checked)} className="accent-[#3ef08f]" />
+      Close issues when a workflow finishes
+      {on && <span className="text-[11px] text-amber-200/80">writes to GitHub under your name</span>}
+    </label>
+  );
+}
+
 // PostUpdatesSwitch lets the operator post project status updates. Off by default.
 function PostUpdatesSwitch() {
   const qc = useQueryClient();
@@ -424,9 +443,10 @@ function GitHubProjects() {
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-[14px] font-semibold text-white/90">GitHub Projects</h2>
         <span className="text-[12px] text-white/40">
-          Followed projects are read every minute. Their issues become tickets. Nothing is written to GitHub unless you turn filing on.
+          Followed projects are read every minute. Their issues become tickets. Nothing is written to GitHub unless you turn on a switch here.
         </span>
         <FileIssuesSwitch />
+        <CloseIssuesSwitch />
         <PostUpdatesSwitch />
         <button className="btn ml-auto" disabled={run.isPending || f.followed.length === 0} onClick={() => run.mutate()}>
           {run.isPending ? "Reading…" : "Sync now"}

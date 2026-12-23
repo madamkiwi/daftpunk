@@ -1218,6 +1218,8 @@ export interface components {
                 pollSeconds?: number;
                 /** @description File tickets created in daftpunk as issues and add them to the project, under your name. Off by default. */
                 fileIssues?: boolean;
+                /** @description Comment on and close a ticket's issue when its workflow finishes without a pull request, under your name. Off by default. */
+                closeIssues?: boolean;
             };
         };
         Command: {

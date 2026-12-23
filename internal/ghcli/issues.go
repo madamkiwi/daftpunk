@@ -47,6 +47,39 @@ func (c *Client) FindIssueByMarker(ctx context.Context, owner, repo, creator, ma
 	return nil, nil
 }
 
+// HasIssueComment reports whether a comment changed since the given time contains marker.
+func (c *Client) HasIssueComment(ctx context.Context, owner, repo string, number int, marker string, since time.Time) (bool, error) {
+	for page := 1; ; page++ {
+		var list []struct {
+			Body string `json:"body"`
+		}
+		path := fmt.Sprintf("repos/%s/%s/issues/%d/comments?per_page=100&page=%d&since=%s", owner, repo, number, page,
+			url.QueryEscape(since.UTC().Format(time.RFC3339)))
+		if err := c.send(ctx, "GET", path, nil, &list); err != nil {
+			return false, err
+		}
+		for _, cm := range list {
+			if strings.Contains(cm.Body, marker) {
+				return true, nil
+			}
+		}
+		if len(list) < 100 {
+			return false, nil
+		}
+	}
+}
+
+// CommentOnIssue adds a comment to an issue.
+func (c *Client) CommentOnIssue(ctx context.Context, owner, repo string, number int, body string) error {
+	return c.send(ctx, "POST", fmt.Sprintf("repos/%s/%s/issues/%d/comments", owner, repo, number), map[string]any{"body": body}, nil)
+}
+
+// CloseIssue closes an issue as completed. Closing a closed issue changes nothing.
+func (c *Client) CloseIssue(ctx context.Context, owner, repo string, number int) error {
+	return c.send(ctx, "PATCH", fmt.Sprintf("repos/%s/%s/issues/%d", owner, repo, number),
+		map[string]any{"state": "closed", "state_reason": "completed"}, nil)
+}
+
 // mutate runs one GraphQL mutation. Writes go through here so the read-only query helper never
 // sends one.
 func (c *Client) mutate(ctx context.Context, m string, vars map[string]string, into any) error {
