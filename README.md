@@ -198,6 +198,19 @@ curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json'
   command reads, not in the command line.
 - The end of what it printed is kept with the ticket, shown on its page, and given to later workers.
   **Do not print secrets.**
+- A command runs once by default. If it fails, or the server stops while it runs, the phase fails
+  and waits for you, because the command may have written something. Two optional settings change
+  that for a command that only reads:
+  - `safeToRepeat` (default `false`): you state that running it twice does no harm. Then it runs
+    again after a server stop, a lost lease, or one of the `retryExitCodes`.
+  - `retryExitCodes`: exit codes that mean "try again later", for example `[75]`. Allowed only
+    with `safeToRepeat`; settings that set them without it are refused when saved.
+
+  It runs at most 3 times in all, waiting 1 minute and then 5. A timeout and any other exit code
+  still wait for you. Each retry is recorded on the ticket and takes no worker while it waits; the
+  wait survives a restart, and closing the ticket cancels it. Only when it gives up does daftpunk
+  comment on the issue (if issue comments are on). The setting lives with the command, so neither
+  an issue nor a worker can change it.
 - With **Close issues when a workflow finishes** on (settings page, off by default), a workflow that
   finishes without a pull request gets a comment on its issue with what its last command printed, and
   the issue is closed. In a public repository, anyone can read that comment. A workflow that writes

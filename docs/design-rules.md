@@ -140,4 +140,5 @@ every few seconds without reaching the comment again.
   (an HTML comment holding a stable key), and daftpunk looks for that marker before posting.
 - A request GitHub rejects as invalid is recorded once and not retried.
 - A write whose outcome is unknown is never repeated automatically. It goes to "needs attention",
-  as review posts already do.
+  as review posts already do. The one exception is an operator's command marked `safeToRepeat`:
+  the operator has stated that running it twice does no harm, so it may run again, 3 times at most.

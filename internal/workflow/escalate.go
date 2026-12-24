@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -41,6 +42,49 @@ func (e *Engine) Requeue(ctx context.Context, ticketID, attemptID, why string, m
 		return tickets.Record(ctx, tx, ticketID, "phase_requeued", "", "", tickets.SourceDispatcher,
 			map[string]any{"phase": p.Key, "attemptId": attemptID, "exits": exits, "reason": why})
 	})
+}
+
+// RetryLater is for a command the operator marked safe to repeat. A running attempt goes back to
+// ready, and may not start before the next wait in waits has passed. It reports true when it did.
+// With no wait left (len(waits)+1 tries in all) the attempt fails as FailWith would, with the
+// number of tries in the comment, and it reports false. Only that final failure comments on the
+// issue; each retry is recorded on the ticket.
+func (e *Engine) RetryLater(ctx context.Context, ticketID, attemptID, reason string, fk Failure, waits []time.Duration) (bool, error) {
+	retrying := false
+	err := e.inTx(ctx, func(tx pgx.Tx) error {
+		retrying = false
+		t, phases, p, a, done, err := current(ctx, tx, ticketID, attemptID, "succeeded", "failed", "blocked", "cancelled")
+		if err != nil || done {
+			return err
+		}
+		if a.status != "running" {
+			return nil
+		}
+		var retries int
+		if err := tx.QueryRow(ctx, `SELECT retries FROM phase_attempts WHERE id::text = $1`, attemptID).Scan(&retries); err != nil {
+			return err
+		}
+		tries := len(waits) + 1
+		if retries >= len(waits) {
+			return e.fail(ctx, tx, t, phases, p, attemptID, fmt.Sprintf("%s (gave up after %d tries)", reason, tries), fk, tickets.SourceDispatcher, tries)
+		}
+		wait := waits[retries]
+		var at time.Time
+		if err := tx.QueryRow(ctx, `UPDATE phase_attempts SET status = 'ready', started_at = NULL, run_id = NULL, retries = retries + 1,
+			retry_at = now() + $2::float8 * interval '1 second' WHERE id::text = $1 RETURNING retry_at`, attemptID, wait.Seconds()).Scan(&at); err != nil {
+			return err
+		}
+		note := fmt.Sprintf("runs again after %s (try %d of %d)", at.Local().Format("15:04"), retries+2, tries)
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET phase_status = 'ready', blocked_reason = $2, updated_at = now() WHERE id::text = $1`,
+			ticketID, note); err != nil {
+			return err
+		}
+		retrying = true
+		return tickets.Record(ctx, tx, ticketID, "command_retry", "", "", tickets.SourceDispatcher, map[string]any{
+			"phase": p.Key, "attemptId": attemptID, "reason": reason, "failure": fk.Kind, "code": fk.Code,
+			"try": retries + 2, "of": tries, "runAfter": at})
+	})
+	return retrying && err == nil, err
 }
 
 // Escalate records a worker's question. The attempt is blocked and the ticket waits for the
