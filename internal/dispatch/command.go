@@ -26,8 +26,9 @@ const commandOutput = 6000
 // because the command may have written something (design rule R9).
 func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Duration) {
 	bg := context.WithoutCancel(ctx)
+	var kind workflow.Failure
 	fail := func(why string) {
-		if err := d.Engine.Fail(bg, c.ticket, c.attempt, why, tickets.SourceDispatcher); err != nil {
+		if err := d.Engine.FailWith(bg, c.ticket, c.attempt, why, kind, tickets.SourceDispatcher); err != nil {
 			d.log().Warn("dispatch: could not record a failed command", "ticket", c.ticket, "error", err)
 		}
 	}
@@ -74,14 +75,22 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 		return
 	}
 	why := fmt.Sprintf("the command %q failed (%s)", name, err)
+	kind = workflow.Failure{Kind: "exit"}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		kind.Code = exit.ExitCode()
+	}
 	select {
 	case <-leaseLost:
+		kind = workflow.Failure{Kind: "lease_lost"}
 		why = fmt.Sprintf("the ticket lease was lost while the command %q ran, so it was stopped. Check what it did, then retry", name)
 	default:
 		switch {
 		case ctx.Err() != nil:
+			kind = workflow.Failure{Kind: "server_stopped"}
 			why = fmt.Sprintf("the server stopped while the command %q ran. Check what it did, then retry", name)
 		case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+			kind = workflow.Failure{Kind: "timeout"}
 			why = fmt.Sprintf("the command %q ran past its %s limit and was stopped. Check what it did, then retry", name, limit)
 		}
 	}

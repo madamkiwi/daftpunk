@@ -2009,8 +2009,14 @@ type Settings struct {
 		// CloseIssues Comment on and close a ticket's issue when its workflow finishes without a pull request, under your name. Off by default.
 		CloseIssues *bool `json:"closeIssues,omitempty"`
 
+		// CommentStatus Comment on a ticket's issue when its workflow starts, waits for approval, asks a question, or fails, under your name. Off by default.
+		CommentStatus *bool `json:"commentStatus,omitempty"`
+
 		// FileIssues File tickets created in daftpunk as issues and add them to the project, under your name. Off by default.
 		FileIssues *bool `json:"fileIssues,omitempty"`
+
+		// Mention The GitHub login that comments needing you start with. Empty means no mention.
+		Mention *string `json:"mention,omitempty"`
 
 		// PollSeconds How often followed projects are read (default 60).
 		PollSeconds *int `json:"pollSeconds,omitempty"`

@@ -1147,6 +1147,8 @@ components:
             pollSeconds: { type: integer, minimum: 30, description: How often followed projects are read (default 60). }
             fileIssues: { type: boolean, description: "File tickets created in daftpunk as issues and add them to the project, under your name. Off by default." }
             closeIssues: { type: boolean, description: "Comment on and close a ticket's issue when its workflow finishes without a pull request, under your name. Off by default." }
+            commentStatus: { type: boolean, description: "Comment on a ticket's issue when its workflow starts, waits for approval, asks a question, or fails, under your name. Off by default." }
+            mention: { type: string, description: "The GitHub login that comments needing you start with. Empty means no mention." }
     Command:
       type: object
       required: [repo, dir, command]

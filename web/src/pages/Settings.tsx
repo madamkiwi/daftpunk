@@ -404,6 +404,37 @@ function CloseIssuesSwitch() {
   );
 }
 
+// CommentStatusSwitch turns on comments on the issue when a workflow starts, needs you, or fails,
+// and sets the login those comments mention.
+function CommentStatusSwitch() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const on = !!settings.data?.settings?.github?.commentStatus;
+  const saved = settings.data?.settings?.github?.mention ?? "";
+  const [mention, setMention] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (github: { commentStatus?: boolean; mention?: string }) => unwrap(api.PATCH("/settings", { body: { github } })),
+    onSuccess: () => {
+      setMention(null);
+      qc.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-white/75">
+      <label className="flex items-center gap-1.5"
+        title="Comment on a ticket's issue when its workflow starts, waits for approval, asks a question, or fails, under your GitHub name. Failure comments never carry the command's output.">
+        <input type="checkbox" checked={on} onChange={(e) => save.mutate({ commentStatus: e.target.checked })} className="accent-[#3ef08f]" />
+        Comment on issues
+        {on && <span className="text-[11px] text-amber-200/80">writes to GitHub under your name</span>}
+      </label>
+      <input className="w-32 rounded-md border border-white/10 bg-black/30 px-2 py-0.5 text-[12px] text-white/85 outline-none placeholder:text-white/25 focus:border-accent/50" placeholder="mention login" aria-label="GitHub login to mention" value={mention ?? saved}
+        onChange={(e) => setMention(e.target.value)}
+        onBlur={() => mention !== null && mention !== saved && save.mutate({ mention })} />
+      {save.isError && <span className="text-[11px] text-red-300/80">{String((save.error as Error).message)}</span>}
+    </span>
+  );
+}
+
 // PostUpdatesSwitch lets the operator post project status updates. Off by default.
 function PostUpdatesSwitch() {
   const qc = useQueryClient();
@@ -447,6 +478,7 @@ function GitHubProjects() {
         </span>
         <FileIssuesSwitch />
         <CloseIssuesSwitch />
+        <CommentStatusSwitch />
         <PostUpdatesSwitch />
         <button className="btn ml-auto" disabled={run.isPending || f.followed.length === 0} onClick={() => run.mutate()}>
           {run.isPending ? "Reading…" : "Sync now"}

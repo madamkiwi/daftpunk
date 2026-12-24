@@ -703,8 +703,8 @@ func Recover(ctx context.Context, pool *pgxpool.Pool, engine *workflow.Engine, m
 		case it.phase.Type == "external" && it.phase.External != nil && it.phase.External.Mode != "call":
 			continue
 		default:
-			err = engine.Fail(ctx, it.ticket, it.attempt, why+"; its outcome is unknown, so it was not repeated. Check, then retry.",
-				tickets.SourceDispatcher)
+			err = engine.FailWith(ctx, it.ticket, it.attempt, why+"; its outcome is unknown, so it was not repeated. Check, then retry.",
+				workflow.Failure{Kind: "server_stopped"}, tickets.SourceDispatcher)
 		}
 		if err != nil {
 			return 0, err

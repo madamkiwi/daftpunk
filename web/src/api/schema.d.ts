@@ -1220,6 +1220,10 @@ export interface components {
                 fileIssues?: boolean;
                 /** @description Comment on and close a ticket's issue when its workflow finishes without a pull request, under your name. Off by default. */
                 closeIssues?: boolean;
+                /** @description Comment on a ticket's issue when its workflow starts, waits for approval, asks a question, or fails, under your name. Off by default. */
+                commentStatus?: boolean;
+                /** @description The GitHub login that comments needing you start with. Empty means no mention. */
+                mention?: string;
             };
         };
         Command: {

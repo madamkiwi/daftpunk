@@ -121,13 +121,20 @@ func Transition(ctx context.Context, tx DB, ticketID, to, source string, detail 
 
 // Record adds one event to a ticket's history.
 func Record(ctx context.Context, tx DB, ticketID, kind, from, to, source string, detail map[string]any) error {
+	_, err := RecordID(ctx, tx, ticketID, kind, from, to, source, detail)
+	return err
+}
+
+// RecordID adds one event to a ticket's history and returns its id.
+func RecordID(ctx context.Context, tx DB, ticketID, kind, from, to, source string, detail map[string]any) (int64, error) {
 	if detail == nil {
 		detail = map[string]any{}
 	}
 	b, _ := json.Marshal(detail)
-	_, err := tx.Exec(ctx, `INSERT INTO ticket_events (ticket_id, kind, from_state, to_state, source, detail)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6)`, ticketID, kind, from, to, source, b)
-	return err
+	var id int64
+	err := tx.QueryRow(ctx, `INSERT INTO ticket_events (ticket_id, kind, from_state, to_state, source, detail)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6) RETURNING id`, ticketID, kind, from, to, source, b).Scan(&id)
+	return id, err
 }
 
 // OpenDependency is a blocking issue not confirmed closed.

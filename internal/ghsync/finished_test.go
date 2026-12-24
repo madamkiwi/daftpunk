@@ -26,7 +26,12 @@ func (f *fakeWriter) HasIssueComment(_ context.Context, _, _ string, _ int, mark
 	return false, nil
 }
 
+func (f *fakeWriter) RepoPrivate(context.Context, string, string) (bool, error) { return f.private, nil }
+
 func (f *fakeWriter) CommentOnIssue(_ context.Context, _, _ string, _ int, body string) error {
+	if f.commentErr != nil {
+		return f.commentErr
+	}
 	f.comments = append(f.comments, body)
 	return nil
 }

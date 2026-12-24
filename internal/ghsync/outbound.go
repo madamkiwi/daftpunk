@@ -14,7 +14,7 @@ import (
 )
 
 // Writer is the part of the gh client outbound filing uses. Every call but Login,
-// FindIssueByMarker, and HasIssueComment writes to GitHub under the operator's name.
+// FindIssueByMarker, HasIssueComment, and RepoPrivate writes to GitHub under the operator's name.
 type Writer interface {
 	Login(ctx context.Context) (string, error)
 	CreateIssue(ctx context.Context, owner, repo, title, body string) (*ghcli.Issue, error)
@@ -23,6 +23,7 @@ type Writer interface {
 	HasIssueComment(ctx context.Context, owner, repo string, number int, marker string, since time.Time) (bool, error)
 	CommentOnIssue(ctx context.Context, owner, repo string, number int, body string) error
 	CloseIssue(ctx context.Context, owner, repo string, number int) error
+	RepoPrivate(ctx context.Context, owner, repo string) (bool, error)
 }
 
 // NewTicket is a ticket created in daftpunk. Its issue body has four parts: Abstract (the
