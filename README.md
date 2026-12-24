@@ -32,7 +32,7 @@ trust them with too much.
 ## Safe by default
 
 Nothing leaves your machine until you allow it. Reviews are dry runs, tickets stay local, and
-publishing, merging, closing issues, commenting on issues, and posting status updates each have their own switch, all off. Workers
+publishing, merging, closing issues, commenting on issues, labelling issues, and posting status updates each have their own switch, all off. Workers
 cannot push or call GitHub themselves. While merging is off, nothing is merged; once it is on, a
 pull request merges as soon as its checks pass. No built-in workflow asks you before merging: Full
 Pipeline asks you to approve the plan, and Triage stops for your decision before any change.
@@ -200,6 +200,14 @@ curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json'
   - Comments come from your own GitHub account, so GitHub may not notify you, even when you are
     mentioned, unless **Your own updates** is on in your GitHub notification settings.
   - Comments are posted only while daftpunk is running. A stopped daftpunk posts nothing.
+- With **Label issues with their step** on (settings page, off by default), an issue with a workflow
+  carries exactly one label that shows where it is: `daftpunk:waiting` (waiting for a dependency, a
+  queue or a free worker), `daftpunk:running`, `daftpunk:needs-approval`, `daftpunk:question`, or
+  `daftpunk:failed`. The label is removed when the workflow finishes or is cancelled, and a missing
+  label is created in the repository the first time. Labels are fixed text, other labels are never
+  changed, and a label rule cannot use a `daftpunk:` label.
+  - Labels are set only while daftpunk is running. While it is stopped they stop changing, so an issue
+    can show a step that has since ended; the next pass after it starts corrects them.
 - It runs once. If it fails, runs out of time, or the server stops, the phase fails and waits for
   you, because the command may have written something.
 

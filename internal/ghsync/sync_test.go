@@ -478,12 +478,12 @@ func TestLabelRules(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rules := []ghsync.LabelRule{{Label: "  daftpunk:implement ", WorkflowID: fast}}
+	rules := []ghsync.LabelRule{{Label: "  implement ", WorkflowID: fast}}
 	p, err := svc.UpdateProject(ctx, id, ghsync.ProjectPatch{LabelRules: &rules})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.LabelRules) != 1 || p.LabelRules[0].Label != "daftpunk:implement" || p.LabelRules[0].WorkflowID != fast {
+	if len(p.LabelRules) != 1 || p.LabelRules[0].Label != "implement" || p.LabelRules[0].WorkflowID != fast {
 		t.Fatalf("the rule is saved, trimmed: %+v", p.LabelRules)
 	}
 

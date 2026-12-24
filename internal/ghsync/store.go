@@ -301,6 +301,9 @@ func checkLabelRules(ctx context.Context, tx pgx.Tx, in []LabelRule) ([]LabelRul
 		if r.Label == "" {
 			return nil, &InputError{Msg: fmt.Sprintf("labelRules[%d]: the label is empty", i)}
 		}
+		if isStatusLabel(r.Label) {
+			return nil, &InputError{Msg: fmt.Sprintf("labelRules[%d]: the label %q is one daftpunk sets itself; use another", i, r.Label)}
+		}
 		if seen[strings.ToLower(r.Label)] {
 			return nil, &InputError{Msg: fmt.Sprintf("labelRules: the label %q appears twice", r.Label)}
 		}

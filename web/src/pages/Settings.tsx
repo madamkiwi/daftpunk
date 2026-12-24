@@ -286,7 +286,7 @@ function LabelRules({ p }: { p: Project }) {
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="label, for example daftpunk:implement"
+          placeholder="label, for example implement"
           aria-label="Label"
           className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 text-[12px] text-white/80"
         />
@@ -435,6 +435,25 @@ function CommentStatusSwitch() {
   );
 }
 
+// StatusLabelSwitch turns on the daftpunk: label that shows a ticket's current step on its issue.
+function StatusLabelSwitch() {
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => unwrap(api.GET("/settings")) });
+  const on = !!settings.data?.settings?.github?.statusLabel;
+  const save = useMutation({
+    mutationFn: (statusLabel: boolean) => unwrap(api.PATCH("/settings", { body: { github: { statusLabel } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-white/75"
+      title="Keep one daftpunk: label on a ticket's issue that shows whether it is waiting, running, needs approval, has a question, or failed. Labels stop changing while daftpunk is not running.">
+      <input type="checkbox" checked={on} onChange={(e) => save.mutate(e.target.checked)} className="accent-[#3ef08f]" />
+      Label issues with their step
+      {on && <span className="text-[11px] text-amber-200/80">writes to GitHub under your name</span>}
+    </label>
+  );
+}
+
 // PostUpdatesSwitch lets the operator post project status updates. Off by default.
 function PostUpdatesSwitch() {
   const qc = useQueryClient();
@@ -479,6 +498,7 @@ function GitHubProjects() {
         <FileIssuesSwitch />
         <CloseIssuesSwitch />
         <CommentStatusSwitch />
+        <StatusLabelSwitch />
         <PostUpdatesSwitch />
         <button className="btn ml-auto" disabled={run.isPending || f.followed.length === 0} onClick={() => run.mutate()}>
           {run.isPending ? "Reading…" : "Sync now"}

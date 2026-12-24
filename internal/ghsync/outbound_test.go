@@ -27,6 +27,8 @@ type fakeWriter struct {
 	closeErr      error
 	private       bool
 	commentErr    error
+	labelOps      []string // "add label", "remove label" and "create label"
+	labelErr      error
 }
 
 func (f *fakeWriter) Login(context.Context) (string, error) { return "operator", nil }
