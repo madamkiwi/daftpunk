@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -209,6 +210,9 @@ func (s *Service) RunOnce(ctx context.Context) (PassResult, error) {
 	if err := s.PostStatus(ctx); err != nil {
 		s.log().Warn("commenting on issues failed", "error", err)
 	}
+	if err := s.SetStatusLabels(ctx); err != nil {
+		s.log().Warn("setting status labels failed", "error", err)
+	}
 	closed, err := s.CloseFinished(ctx)
 	res.Closed = closed
 	if err != nil {
@@ -228,6 +232,7 @@ func truncate(s string, n int) string {
 type existing struct {
 	id, fingerprint, state, statusSeen, issueStateSeen string
 	removed                                            bool
+	statusLabels                                       []string
 }
 
 // copied is everything a ticket copies from GitHub. Its hash is the ticket's fingerprint.
@@ -255,8 +260,10 @@ type copied struct {
 }
 
 func toCopied(it ghcli.ProjectItem) (copied, bool) {
+	// The labels daftpunk sets itself are not part of the ticket (design rule R8); see splitStatusLabels.
+	labels, _ := splitStatusLabels(it.Labels)
 	c := copied{Title: it.Title, Body: it.Body, Fields: it.Fields, Archived: it.Archived,
-		Assignees: nonNil(it.Assignees), Labels: nonNil(it.Labels)}
+		Assignees: nonNil(it.Assignees), Labels: nonNil(labels)}
 	if c.Fields == nil {
 		c.Fields = map[string]string{}
 	}
@@ -338,14 +345,14 @@ func (s *Service) SyncProject(ctx context.Context, owner string, number int) (in
 
 	prev := map[string]existing{}
 	rows, err := tx.Query(ctx, `SELECT item_id, id::text, fingerprint, state, status_seen, issue_state_seen,
-		removed_at IS NOT NULL FROM tickets WHERE project_id = $1`, projectID)
+		removed_at IS NOT NULL, status_labels_seen FROM tickets WHERE project_id = $1`, projectID)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
 		var item string
 		var e existing
-		if err := rows.Scan(&item, &e.id, &e.fingerprint, &e.state, &e.statusSeen, &e.issueStateSeen, &e.removed); err != nil {
+		if err := rows.Scan(&item, &e.id, &e.fingerprint, &e.state, &e.statusSeen, &e.issueStateSeen, &e.removed, &e.statusLabels); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -366,6 +373,14 @@ func (s *Service) SyncProject(ctx context.Context, owner string, number int) (in
 		seen = append(seen, it.ID)
 		fp := fingerprint(c)
 		e, had := prev[it.ID]
+
+		_, statusSeen := splitStatusLabels(it.Labels)
+		// What the issue shows is stored on its own, even when nothing else changed.
+		if had && !slices.Equal(statusSeen, e.statusLabels) {
+			if _, err := tx.Exec(ctx, `UPDATE tickets SET status_labels_seen = $2 WHERE id = $1::uuid`, e.id, statusSeen); err != nil {
+				return 0, err
+			}
+		}
 
 		state := e.state
 		if !had || c.Status != e.statusSeen || c.IssueState != e.issueStateSeen {
@@ -407,6 +422,11 @@ func (s *Service) SyncProject(ctx context.Context, owner string, number int) (in
 			c.Archived, updated).Scan(&ticketID)
 		if err != nil {
 			return 0, fmt.Errorf("store ticket for item %s: %w", it.ID, err)
+		}
+		if !had && len(statusSeen) > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE tickets SET status_labels_seen = $2 WHERE id = $1::uuid`, ticketID, statusSeen); err != nil {
+				return 0, err
+			}
 		}
 		// A new ticket is created in its mapped state. An existing ticket's state changes only
 		// through the state machine, which records the change and, for a close, the same closed

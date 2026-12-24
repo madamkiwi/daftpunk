@@ -7,6 +7,7 @@ package ghcli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -89,6 +90,34 @@ func (c *Client) CommentOnIssue(ctx context.Context, owner, repo string, number 
 func (c *Client) CloseIssue(ctx context.Context, owner, repo string, number int) error {
 	return c.send(ctx, "PATCH", fmt.Sprintf("repos/%s/%s/issues/%d", owner, repo, number),
 		map[string]any{"state": "closed", "state_reason": "completed"}, nil)
+}
+
+// EnsureLabel creates a label in a repository. A label that already exists, which GitHub answers
+// with a 422, counts as done.
+func (c *Client) EnsureLabel(ctx context.Context, owner, repo, name, color, description string) error {
+	err := c.send(ctx, "POST", fmt.Sprintf("repos/%s/%s/labels", owner, repo),
+		map[string]any{"name": name, "color": color, "description": description}, nil)
+	var ge *Error
+	if errors.As(err, &ge) && ge.Status == 422 {
+		return nil
+	}
+	return err
+}
+
+// AddIssueLabel adds a label to an issue. Adding a label the issue has changes nothing.
+func (c *Client) AddIssueLabel(ctx context.Context, owner, repo string, number int, name string) error {
+	return c.send(ctx, "POST", fmt.Sprintf("repos/%s/%s/issues/%d/labels", owner, repo, number),
+		map[string]any{"labels": []string{name}}, nil)
+}
+
+// RemoveIssueLabel removes a label from an issue. A label the issue does not have counts as done.
+func (c *Client) RemoveIssueLabel(ctx context.Context, owner, repo string, number int, name string) error {
+	err := c.send(ctx, "DELETE", fmt.Sprintf("repos/%s/%s/issues/%d/labels/%s", owner, repo, number, url.PathEscape(name)), nil, nil)
+	var ge *Error
+	if errors.As(err, &ge) && ge.Status == 404 {
+		return nil
+	}
+	return err
 }
 
 // mutate runs one GraphQL mutation. Writes go through here so the read-only query helper never
