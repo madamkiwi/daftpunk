@@ -1200,6 +1200,12 @@ type Command struct {
 
 	// Repo The owner/repo whose tickets may run it.
 	Repo string `json:"repo"`
+
+	// RetryExitCodes Exit codes that mean try again later. Needs safeToRepeat.
+	RetryExitCodes *[]int `json:"retryExitCodes,omitempty"`
+
+	// SafeToRepeat You state that running it twice does no harm. Only then does daftpunk run it again (3 tries in all, waiting 1 minute and then 5) after a server stop, a lost lease or a retryExitCodes exit. A timeout and other exit codes still wait for you.
+	SafeToRepeat *bool `json:"safeToRepeat,omitempty"`
 }
 
 // Dependency defines model for Dependency.

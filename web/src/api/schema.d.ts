@@ -1235,6 +1235,10 @@ export interface components {
             command: string[];
             /** @description Time limit for one run (0 means the default */
             minutes?: number;
+            /** @description You state that running it twice does no harm. Only then does daftpunk run it again (3 tries in all, waiting 1 minute and then 5) after a server stop, a lost lease or a retryExitCodes exit. A timeout and other exit codes still wait for you. */
+            safeToRepeat?: boolean;
+            /** @description Exit codes that mean try again later. Needs safeToRepeat. */
+            retryExitCodes?: number[];
         };
         ProjectRef: {
             /** @description Organisation or user login. */

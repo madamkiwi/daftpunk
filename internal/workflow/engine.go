@@ -435,7 +435,7 @@ func (e *Engine) Begin(ctx context.Context, ticketID, attemptID, source string) 
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'running', started_at = now()
-			WHERE id::text = $1 AND status = 'ready'`, attemptID)
+			WHERE id::text = $1 AND status = 'ready' AND (retry_at IS NULL OR retry_at <= now())`, attemptID)
 		if err != nil {
 			return err
 		}
@@ -513,34 +513,41 @@ func (e *Engine) FailWith(ctx context.Context, ticketID, attemptID, reason strin
 		if a.status != "ready" && a.status != "running" && a.status != "blocked" {
 			return refuse("phase %q is %s", p.Key, a.status)
 		}
-		if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'failed', error = $2, finished_at = now()
-			WHERE id::text = $1`, attemptID, reason); err != nil {
-			return err
-		}
-		var failures int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM phase_attempts WHERE ticket_id::text = $1 AND run = $2
-			AND phase_key = $3 AND status = 'failed'`, ticketID, t.run, p.Key).Scan(&failures); err != nil {
-			return err
-		}
-		if f := p.OnFailure; f != nil && failures <= f.MaxIterations {
-			if err := tickets.Record(ctx, tx, ticketID, "phase_jump", "", "", source, map[string]any{"phase": p.Key,
-				"to": f.JumpTo, "failure": failures, "maxIterations": f.MaxIterations, "reason": reason}); err != nil {
-				return err
-			}
-			return e.enter(ctx, tx, t, phases[indexOf(phases, f.JumpTo)], source)
-		}
-		if _, err := tx.Exec(ctx, `UPDATE tickets SET phase_status = 'failed', blocked_reason = $2, updated_at = now()
-			WHERE id::text = $1`, ticketID, reason); err != nil {
-			return err
-		}
-		ev, err := tickets.RecordID(ctx, tx, ticketID, "phase_failed", "", "", source,
-			map[string]any{"phase": p.Key, "attemptId": attemptID, "reason": reason, "failures": failures})
-		if err != nil {
-			return err
-		}
-		return e.queueComment(ctx, tx, ticketID, ev, "failed", attemptID, "", map[string]any{
-			"step": p.Name, "command": p.Command, "failure": fk.Kind, "code": fk.Code})
+		return e.fail(ctx, tx, t, phases, p, attemptID, reason, fk, source, 0)
 	})
+}
+
+// fail marks the attempt failed, then jumps or waits for the operator. tries, when above one, is
+// how many times a command ran; it goes in the comment on the issue.
+func (e *Engine) fail(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, p Phase, attemptID, reason string, fk Failure, source string, tries int) error {
+	ticketID := t.id
+	if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'failed', error = $2, finished_at = now()
+			WHERE id::text = $1`, attemptID, reason); err != nil {
+		return err
+	}
+	var failures int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM phase_attempts WHERE ticket_id::text = $1 AND run = $2
+			AND phase_key = $3 AND status = 'failed'`, ticketID, t.run, p.Key).Scan(&failures); err != nil {
+		return err
+	}
+	if f := p.OnFailure; f != nil && failures <= f.MaxIterations {
+		if err := tickets.Record(ctx, tx, ticketID, "phase_jump", "", "", source, map[string]any{"phase": p.Key,
+			"to": f.JumpTo, "failure": failures, "maxIterations": f.MaxIterations, "reason": reason}); err != nil {
+			return err
+		}
+		return e.enter(ctx, tx, t, phases[indexOf(phases, f.JumpTo)], source)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tickets SET phase_status = 'failed', blocked_reason = $2, updated_at = now()
+			WHERE id::text = $1`, ticketID, reason); err != nil {
+		return err
+	}
+	ev, err := tickets.RecordID(ctx, tx, ticketID, "phase_failed", "", "", source,
+		map[string]any{"phase": p.Key, "attemptId": attemptID, "reason": reason, "failures": failures})
+	if err != nil {
+		return err
+	}
+	return e.queueComment(ctx, tx, ticketID, ev, "failed", attemptID, "", map[string]any{
+		"step": p.Name, "command": p.Command, "failure": fk.Kind, "code": fk.Code, "tries": tries})
 }
 
 // RewindToChecks fails the current attempt and starts again the nearest continuous integration

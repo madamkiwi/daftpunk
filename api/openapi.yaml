@@ -1157,6 +1157,8 @@ components:
         dir: { type: string, description: "Absolute path of the folder it runs in: your own checkout, not a ticket's worktree. DAFTPUNK_WORKTREE holds the worktree's path." }
         command: { type: array, items: { type: string }, description: The program and its arguments. No shell is involved. }
         minutes: { type: integer, minimum: 0, maximum: 120, description: Time limit for one run (0 means the default, 10). }
+        safeToRepeat: { type: boolean, description: "You state that running it twice does no harm. Only then does daftpunk run it again (3 tries in all, waiting 1 minute and then 5) after a server stop, a lost lease or a retryExitCodes exit. A timeout and other exit codes still wait for you." }
+        retryExitCodes: { type: array, items: { type: integer, minimum: 1, maximum: 255 }, description: Exit codes that mean try again later. Needs safeToRepeat. }
     ProjectRef:
       type: object
       required: [owner, number]

@@ -96,6 +96,11 @@ type Command struct {
 	Command []string `json:"command"`
 	// Minutes caps one run. Zero means DefaultCommandMinutes.
 	Minutes int `json:"minutes"`
+	// SafeToRepeat is the operator's statement that running the command twice does no harm. Only
+	// then may daftpunk run it again after a server stop, a lost lease, or a RetryExitCodes exit.
+	SafeToRepeat bool `json:"safeToRepeat"`
+	// RetryExitCodes are exit codes that mean "try again later". They need SafeToRepeat.
+	RetryExitCodes []int `json:"retryExitCodes"`
 }
 
 // GitHubSettings controls the GitHub Issues and Projects sync. It only reads in this stage.
@@ -332,6 +337,15 @@ func (s Settings) Validate() error {
 		if c.Minutes < 0 || c.Minutes > 120 {
 			problems = append(problems, where+" minutes must be between 1 and 120")
 		}
+		if len(c.RetryExitCodes) > 0 && !c.SafeToRepeat {
+			problems = append(problems, where+" retryExitCodes needs safeToRepeat")
+		}
+		for _, code := range c.RetryExitCodes {
+			if code < 1 || code > 255 {
+				problems = append(problems, where+" retryExitCodes must be between 1 and 255")
+				break
+			}
+		}
 	}
 	if s.Delivery.Mode != "trunk" && s.Delivery.Mode != "stream_branch" {
 		problems = append(problems, `delivery.mode must be "trunk" or "stream_branch"`)
@@ -485,6 +499,7 @@ func clone(s Settings) Settings {
 	cmds := make(map[string]Command, len(s.Dispatch.Commands))
 	for k, v := range s.Dispatch.Commands {
 		v.Command = append([]string(nil), v.Command...)
+		v.RetryExitCodes = append([]int(nil), v.RetryExitCodes...)
 		cmds[k] = v
 	}
 	s.Dispatch.Commands = cmds

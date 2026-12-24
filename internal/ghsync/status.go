@@ -180,6 +180,9 @@ func statusBody(c statusComment, mention string, showText bool, mark string) str
 			text += "\nCommand: " + cmd
 		}
 		text += "\nFailure: " + failureText(str(c.detail, "failure"), c.detail["code"])
+		if n, _ := c.detail["tries"].(float64); n > 1 {
+			text += fmt.Sprintf(" (after %d tries)", int(n))
+		}
 		b.WriteString("A step failed in daftpunk and is waiting for you. Replies here are not read; see the error and retry in daftpunk.\n\n" + block(text))
 	}
 	b.WriteString("\n" + mark)

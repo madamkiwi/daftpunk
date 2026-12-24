@@ -30,13 +30,22 @@ func (en *env) commandFlow() {
 // setReport saves the command "report" as a script with the given body, and returns its folder.
 func (en *env) setReport(repo, body string) string {
 	en.t.Helper()
+	return en.setReportWith(repo, body, nil)
+}
+
+// setReportWith is setReport with more settings on the command, such as safeToRepeat.
+func (en *env) setReportWith(repo, body string, extra map[string]any) string {
+	en.t.Helper()
 	dir := en.t.TempDir()
 	script := filepath.Join(dir, "report.sh")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
 		en.t.Fatal(err)
 	}
-	patch, _ := json.Marshal(map[string]any{"dispatch": map[string]any{"commands": map[string]any{
-		"report": map[string]any{"repo": repo, "dir": dir, "command": []string{script, "weekly"}}}}})
+	cmd := map[string]any{"repo": repo, "dir": dir, "command": []string{script, "weekly"}}
+	for k, v := range extra {
+		cmd[k] = v
+	}
+	patch, _ := json.Marshal(map[string]any{"dispatch": map[string]any{"commands": map[string]any{"report": cmd}}})
 	if _, err := en.app.Settings.Patch(context.Background(), patch); err != nil {
 		en.t.Fatal(err)
 	}
@@ -143,13 +152,107 @@ func TestInterruptedCommandWaitsForTheOperator(t *testing.T) {
 func TestCommandSettingsAreChecked(t *testing.T) {
 	en := setup(t)
 	for want, c := range map[string]map[string]any{
-		"needs a repo":    {"dir": "/tmp", "command": []string{"true"}},
-		"absolute path":   {"repo": "a/b", "dir": "tools", "command": []string{"true"}},
-		"needs a command": {"repo": "a/b", "dir": "/tmp"},
+		"needs a repo":                      {"dir": "/tmp", "command": []string{"true"}},
+		"absolute path":                     {"repo": "a/b", "dir": "tools", "command": []string{"true"}},
+		"needs a command":                   {"repo": "a/b", "dir": "/tmp"},
+		"retryExitCodes needs safeToRepeat": {"repo": "a/b", "dir": "/tmp", "command": []string{"true"}, "retryExitCodes": []int{75}},
+		"between 1 and 255":                 {"repo": "a/b", "dir": "/tmp", "command": []string{"true"}, "safeToRepeat": true, "retryExitCodes": []int{0}},
 	} {
 		patch, _ := json.Marshal(map[string]any{"dispatch": map[string]any{"commands": map[string]any{"x": c}}})
 		if _, err := en.app.Settings.Patch(context.Background(), patch); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
+		}
+	}
+}
+
+// A safe command that exits with a retry code waits and runs again, three runs in all. The wait
+// holds no worker, and after the third run the phase fails with one comment.
+func TestSafeCommandRetriesThenGivesUp(t *testing.T) {
+	en := setup(t)
+	en.commandFlow()
+	if _, err := en.app.Settings.Patch(context.Background(), []byte(`{"github": {"commentStatus": true}}`)); err != nil {
+		t.Fatal(err)
+	}
+	count := filepath.Join(t.TempDir(), "runs")
+	en.setReportWith("acme/widgets", fmt.Sprintf("echo x >> '%s'; exit 75", count),
+		map[string]any{"safeToRepeat": true, "retryExitCodes": []int{75}})
+	runs := func() int {
+		b, _ := os.ReadFile(count)
+		return strings.Count(string(b), "x")
+	}
+	id := en.started(1, "Run and ask")
+	en.dispatch()
+	var attempt, status string
+	en.row(`SELECT phase_attempt_id::text FROM tickets WHERE id::text = $1`, &attempt, id)
+	en.row(`SELECT status || ':' || retries FROM phase_attempts WHERE id::text = $1`, &status, attempt)
+	if runs() != 1 || status != "ready:1" {
+		t.Fatalf("after one run: %d runs, attempt %q", runs(), status)
+	}
+	var failedComments int
+	en.row(`SELECT count(*) FROM issue_comments WHERE ticket_id::text = $1 AND kind = 'failed'`, &failedComments, id)
+	if failedComments != 0 {
+		t.Fatal("a retry must not comment on the issue")
+	}
+	en.dispatch()
+	if runs() != 1 {
+		t.Fatalf("it must wait before running again, ran %d times", runs())
+	}
+	for i := 2; i <= 3; i++ {
+		if _, err := en.app.Pool.Exec(context.Background(), `UPDATE phase_attempts SET retry_at = now() - interval '1 second' WHERE id::text = $1`, attempt); err != nil {
+			t.Fatal(err)
+		}
+		en.dispatch()
+		if runs() != i {
+			t.Fatalf("expected %d runs, got %d", i, runs())
+		}
+	}
+	st, _, problem, _ := en.lastAttempt(id, "report")
+	if st != "failed" || !strings.Contains(problem, "gave up after 3 tries") {
+		t.Fatalf("%q %q", st, problem)
+	}
+	var comments int
+	en.row(`SELECT count(*) FROM issue_comments WHERE ticket_id::text = $1 AND kind = 'failed'`, &comments, id)
+	if comments != 1 {
+		t.Fatalf("one comment when it gives up, got %d", comments)
+	}
+}
+
+// Another exit code, and a command not marked safe, still wait for the operator.
+func TestOtherExitCodesAreNotRetried(t *testing.T) {
+	en := setup(t)
+	en.commandFlow()
+	en.setReportWith("acme/widgets", "exit 3", map[string]any{"safeToRepeat": true, "retryExitCodes": []int{75}})
+	id := en.started(1, "Run and ask")
+	en.dispatch()
+	if st, _, _, n := en.lastAttempt(id, "report"); st != "failed" || n != 1 {
+		t.Fatalf("%q after %d attempts", st, n)
+	}
+}
+
+// After a restart, a command marked safe when it began waits to run again. One with no such record
+// fails as before.
+func TestRecoverRetriesOnlyASafeCommand(t *testing.T) {
+	for _, safe := range []bool{true, false} {
+		en := setup(t)
+		en.commandFlow()
+		id := en.started(1, "Run and ask")
+		var attempt string
+		en.row(`SELECT phase_attempt_id::text FROM tickets WHERE id::text = $1`, &attempt, id)
+		if err := en.app.Engine.Begin(context.Background(), id, attempt, "dispatcher"); err != nil {
+			t.Fatal(err)
+		}
+		if safe {
+			if ok, err := en.app.Engine.Signal(context.Background(), id, attempt, "safeToRepeat", true); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+		}
+		if _, err := dispatch.Recover(context.Background(), en.app.Pool, en.app.Engine, 3); err != nil {
+			t.Fatal(err)
+		}
+		var st string
+		en.row(`SELECT status || ':' || (retry_at IS NOT NULL)::text FROM phase_attempts WHERE id::text = $1`, &st, attempt)
+		if want := map[bool]string{true: "ready:true", false: "failed:false"}[safe]; st != want {
+			t.Fatalf("safe=%v: got %q, want %q", safe, st, want)
 		}
 	}
 }
