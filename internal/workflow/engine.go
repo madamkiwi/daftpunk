@@ -152,7 +152,7 @@ func (e *Engine) attach(ctx context.Context, ticketID, workflowID, source, label
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET workflow_version_id = $2::uuid, workflow_status = 'attached',
 				workflow_run = workflow_run + 1, current_phase = '', phase_status = '', phase_attempt_id = NULL,
-				blocked_reason = '', started_at = NULL, attached_by_label = $3, updated_at = now() WHERE id::text = $1`,
+				blocked_reason = '', came_back = '', came_back_phase = '', started_at = NULL, attached_by_label = $3, updated_at = now() WHERE id::text = $1`,
 			ticketID, versionID, label); err != nil {
 			return err
 		}
@@ -232,6 +232,20 @@ func (e *Engine) enter(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, sou
 		}
 		reason = "waiting for " + strings.Join(waits, " and ")
 	}
+	// A ticket that came back carries why, until the phase that jumped is entered again.
+	var why, backFrom string
+	if err := tx.QueryRow(ctx, `SELECT came_back, came_back_phase FROM tickets WHERE id::text = $1`, t.id).Scan(&why, &backFrom); err != nil {
+		return err
+	}
+	if backFrom == p.Key {
+		why = ""
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET came_back = '', came_back_phase = '' WHERE id::text = $1`, t.id); err != nil {
+			return err
+		}
+	}
+	if why != "" && p.HumanApproval() {
+		reason += ". " + why
+	}
 	var attemptID string
 	if err := tx.QueryRow(ctx, `INSERT INTO phase_attempts (ticket_id, run, phase_key, attempt, status)
 		VALUES ($1::uuid, $2, $3, $4, $5) RETURNING id::text`, t.id, t.run, p.Key, attempt, status).Scan(&attemptID); err != nil {
@@ -248,7 +262,7 @@ func (e *Engine) enter(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, sou
 	}
 	if prompt, ok := approvalPrompt(p); ok {
 		if err := e.queueComment(ctx, tx, t.id, ev, "approval", attemptID, "",
-			map[string]any{"step": p.Name, "prompt": prompt}); err != nil {
+			map[string]any{"step": p.Name, "prompt": prompt, "why": why}); err != nil {
 			return err
 		}
 	}
@@ -500,7 +514,36 @@ func (e *Engine) FailWith(ctx context.Context, ticketID, attemptID, reason strin
 			AND phase_key = $3 AND status = 'failed'`, ticketID, t.run, p.Key).Scan(&failures); err != nil {
 			return err
 		}
-		if f := p.OnFailure; f != nil && failures <= f.MaxIterations {
+		if f := p.OnFailure; f != nil && f.ExitCodes != nil {
+			if f.Jumps(fk) {
+				var jumps int
+				if err := tx.QueryRow(ctx, `SELECT count(*) FROM phase_attempts WHERE ticket_id::text = $1 AND run = $2
+					AND phase_key = $3 AND jumped`, ticketID, t.run, p.Key).Scan(&jumps); err != nil {
+					return err
+				}
+				if jumps < f.MaxIterations {
+					target := phases[indexOf(phases, f.JumpTo)]
+					why := fmt.Sprintf("%s exited with code %d, so %s ran again", p.Name, fk.Code, target.Name)
+					if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET jumped = true WHERE id::text = $1`, attemptID); err != nil {
+						return err
+					}
+					if _, err := tx.Exec(ctx, `UPDATE tickets SET came_back = $2, came_back_phase = $3 WHERE id::text = $1`,
+						ticketID, why, p.Key); err != nil {
+						return err
+					}
+					if err := tickets.Record(ctx, tx, ticketID, "phase_jump", "", "", source, map[string]any{"phase": p.Key,
+						"to": f.JumpTo, "jump": jumps + 1, "maxIterations": f.MaxIterations, "exitCode": fk.Code,
+						"why": why, "reason": reason}); err != nil {
+						return err
+					}
+					return e.enter(ctx, tx, t, target, source)
+				}
+				reason = fmt.Sprintf("%s (it already went back %d times)", reason, jumps)
+				if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET error = $2 WHERE id::text = $1`, attemptID, reason); err != nil {
+					return err
+				}
+			}
+		} else if f != nil && failures <= f.MaxIterations {
 			if err := tickets.Record(ctx, tx, ticketID, "phase_jump", "", "", source, map[string]any{"phase": p.Key,
 				"to": f.JumpTo, "failure": failures, "maxIterations": f.MaxIterations, "reason": reason}); err != nil {
 				return err

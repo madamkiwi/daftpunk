@@ -393,3 +393,89 @@ func TestWorkflowValidationAndVersions(t *testing.T) {
 		t.Fatalf("the ticket ran its pinned one-phase version: %+v", s)
 	}
 }
+
+func TestFailureJumpsBackOnlyForNamedExitCodes(t *testing.T) {
+	en := setup(t)
+	ctx := context.Background()
+	name := "Import"
+	phases := []workflow.Phase{
+		{Key: "dry", Name: "Dry run", Type: "action", Action: "run_command", Command: "dry"},
+		{Key: "ok", Name: "Approve", Type: "gate", Conditions: []workflow.Condition{{Type: "human_approval", Prompt: "Look"}}},
+		{Key: "import", Name: "Import", Type: "action", Action: "run_command", Command: "imp",
+			OnFailure: &workflow.OnFailure{JumpTo: "dry", MaxIterations: 2, ExitCodes: []int{75}}},
+	}
+	w, err := en.app.Workflows.Create(ctx, workflow.Input{Name: &name, Phases: &phases})
+	must(t, err)
+	id := en.ticket(1, "issue")
+	must(t, en.e.Attach(ctx, id, w.ID, tickets.SourceOperator))
+	must(t, en.e.Start(ctx, id, tickets.SourceOperator))
+
+	toImport := func() (gate string) {
+		en.run(id)
+		gate = en.state(id).Attempt
+		must(t, en.e.Approve(ctx, id, gate))
+		must(t, en.e.Begin(ctx, id, en.state(id).Attempt, tickets.SourceDispatcher))
+		return gate
+	}
+	fail := func(fk workflow.Failure) {
+		must(t, en.e.FailWith(ctx, id, en.state(id).Attempt, "failed", fk, tickets.SourceDispatcher))
+	}
+
+	oldGate := toImport()
+	fail(workflow.Failure{Kind: "exit", Code: 75})
+	s := en.state(id)
+	if s.Phase != "dry" || s.PhaseStatus != "ready" {
+		t.Fatalf("a listed code jumps back: %+v", s)
+	}
+	en.run(id)
+	s = en.state(id)
+	if s.Phase != "ok" || s.Attempt == oldGate || !strings.Contains(s.Reason, "Import exited with code 75, so Dry run ran again") {
+		t.Fatalf("the gate asks again and says why: %+v", s)
+	}
+	refused(t, en.e.Approve(ctx, id, oldGate), "no longer current")
+	must(t, en.e.Approve(ctx, id, s.Attempt))
+	must(t, en.e.Begin(ctx, id, en.state(id).Attempt, tickets.SourceDispatcher))
+
+	// Other codes and other kinds of failure wait.
+	for _, fk := range []workflow.Failure{{Kind: "exit", Code: 1}, {Kind: "timeout"}, {Kind: "lease_lost"}, {Kind: "server_stopped"}, {}} {
+		en2 := en.ticket(10+len(fk.Kind), "issue")
+		must(t, en.e.Attach(ctx, en2, w.ID, tickets.SourceOperator))
+		must(t, en.e.Start(ctx, en2, tickets.SourceOperator))
+		en.run(en2)
+		must(t, en.e.Approve(ctx, en2, en.state(en2).Attempt))
+		a := en.state(en2).Attempt
+		must(t, en.e.Begin(ctx, en2, a, tickets.SourceDispatcher))
+		must(t, en.e.FailWith(ctx, en2, a, "failed", fk, tickets.SourceDispatcher))
+		if s := en.state(en2); s.Phase != "import" || s.PhaseStatus != "failed" {
+			t.Fatalf("%+v waits for the operator: %+v", fk, s)
+		}
+	}
+
+	// Only jumps count: a second jump is allowed, the third failure waits.
+	fail(workflow.Failure{Kind: "exit", Code: 75})
+	toImport()
+	fail(workflow.Failure{Kind: "exit", Code: 75})
+	if s := en.state(id); s.Phase != "import" || s.PhaseStatus != "failed" {
+		t.Fatalf("after maxIterations jumps the phase waits: %+v", s)
+	}
+}
+
+func TestExitCodesAreValidated(t *testing.T) {
+	ok := workflow.Phase{Key: "a", Name: "A", Type: "action", Action: "run_command", Command: "x",
+		OnFailure: &workflow.OnFailure{JumpTo: "a", MaxIterations: 1, ExitCodes: []int{75}}}
+	if p := workflow.Validate([]workflow.Phase{ok}); len(p) != 0 {
+		t.Fatalf("valid: %v", p)
+	}
+	for name, codes := range map[string][]int{"zero": {0}, "high": {256}, "dup": {3, 3}, "empty": {}} {
+		bad := ok
+		bad.OnFailure = &workflow.OnFailure{JumpTo: "a", MaxIterations: 1, ExitCodes: codes}
+		if p := workflow.Validate([]workflow.Phase{bad}); len(p) == 0 {
+			t.Fatalf("%s is refused", name)
+		}
+	}
+	agent := workflow.Phase{Key: "a", Name: "A", Type: "agent", TaskType: "generic",
+		OnFailure: &workflow.OnFailure{JumpTo: "a", MaxIterations: 1, ExitCodes: []int{75}}}
+	if p := workflow.Validate([]workflow.Phase{agent}); len(p) == 0 {
+		t.Fatal("exitCodes on an agent phase is refused")
+	}
+}

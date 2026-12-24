@@ -155,6 +155,15 @@ curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json'
     {"key": "decide", "name": "Decide", "type": "gate", "conditions": [{"type": "human_approval", "prompt": "Read the report."}]}]}'
 ```
 
+- A command that applies an approved result may refuse because the data changed after the approval.
+  Give its phase `"onFailure": {"jumpTo": "dry-run", "maxIterations": 3, "exitCodes": [75]}`: when the
+  command exits with 75, the workflow goes back to `dry-run`, and every approval gate in between asks
+  again. An earlier approval never applies to the new attempt. The ticket page and the approval say why,
+  for example "Import exited with code 75, so Dry run ran again". Any other exit code, a timeout, a lost
+  lease and a server stop wait for you, because a command that writes may have changed something.
+  Only jumps count toward `maxIterations`; after that many, the phase waits for you. Without
+  `exitCodes`, `onFailure` jumps for any failure, as before. `exitCodes` is for `run_command` phases
+  only, and each code is 1 to 255.
 - It runs only for tickets of the repository in `repo`, on projects with dispatch on.
 - It runs in `dir`, your own checkout, not in the ticket's worktree. A worker's changes to a script
   in the worktree therefore never decide what runs. `DAFTPUNK_WORKTREE` holds the worktree's path and

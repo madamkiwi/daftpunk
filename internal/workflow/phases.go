@@ -12,7 +12,8 @@
 //   - action: a named handler: merging the pull request, or running a command the operator set.
 //
 // A phase may name a phase to jump to when it fails, up to a maximum number of iterations; past
-// that it is failed and waits for the operator.
+// that it is failed and waits for the operator. A run_command phase may limit the jump to the exit
+// codes it names; every other failure waits for the operator, and only jumps count toward the limit.
 package workflow
 
 import (
@@ -71,6 +72,26 @@ type External struct {
 type OnFailure struct {
 	JumpTo        string `json:"jumpTo"`
 	MaxIterations int    `json:"maxIterations"`
+	// ExitCodes, when set, limits the jump to a command that exited with one of these codes. Any
+	// other failure (a timeout, a lost lease, a server stop) waits for the operator, because a
+	// command that writes has an unknown outcome then. Only run_command phases may set it.
+	ExitCodes []int `json:"exitCodes,omitempty"`
+}
+
+// Jumps reports whether a failure makes the phase jump back.
+func (f *OnFailure) Jumps(fk Failure) bool {
+	if f.ExitCodes == nil {
+		return true
+	}
+	if fk.Kind != "exit" {
+		return false
+	}
+	for _, c := range f.ExitCodes {
+		if c == fk.Code {
+			return true
+		}
+	}
+	return false
 }
 
 // TaskTypes are the agent task types; each has a prompt in the registry.
@@ -154,6 +175,23 @@ func Validate(phases []Phase) []string {
 			}
 			if f.MaxIterations < 1 || f.MaxIterations > 20 {
 				problems = append(problems, where+": onFailure.maxIterations must be between 1 and 20")
+			}
+			if f.ExitCodes != nil {
+				if p.Type != "action" || p.Action != "run_command" {
+					problems = append(problems, where+": onFailure.exitCodes is only for a run_command action")
+				}
+				if len(f.ExitCodes) == 0 {
+					problems = append(problems, where+": onFailure.exitCodes must not be empty; leave it out to jump for any failure")
+				}
+				seen := map[int]bool{}
+				for _, c := range f.ExitCodes {
+					if c < 1 || c > 255 {
+						problems = append(problems, fmt.Sprintf("%s: onFailure.exitCodes has %d; codes are 1 to 255", where, c))
+					} else if seen[c] {
+						problems = append(problems, fmt.Sprintf("%s: onFailure.exitCodes lists %d twice", where, c))
+					}
+					seen[c] = true
+				}
 			}
 		}
 		if p.TicketState != "" && (!tickets.ValidState(p.TicketState) || p.TicketState == "closed") {
