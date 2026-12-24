@@ -1493,6 +1493,8 @@ type Phase struct {
 	Key       string  `json:"key"`
 	Name      string  `json:"name"`
 	OnFailure *struct {
+		// ExitCodes Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
+		ExitCodes     *[]int `json:"exitCodes,omitempty"`
 		JumpTo        string `json:"jumpTo"`
 		MaxIterations int    `json:"maxIterations"`
 	} `json:"onFailure,omitempty"`
@@ -1548,6 +1550,8 @@ type PhaseView struct {
 	Key       string  `json:"key"`
 	Name      string  `json:"name"`
 	OnFailure *struct {
+		// ExitCodes Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
+		ExitCodes     *[]int `json:"exitCodes,omitempty"`
 		JumpTo        string `json:"jumpTo"`
 		MaxIterations int    `json:"maxIterations"`
 	} `json:"onFailure,omitempty"`

@@ -1475,6 +1475,8 @@ export interface components {
             onFailure?: {
                 jumpTo: string;
                 maxIterations: number;
+                /** @description Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator. */
+                exitCodes?: number[];
             };
             ticketState?: components["schemas"]["TicketState"];
         };

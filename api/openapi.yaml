@@ -1375,6 +1375,10 @@ components:
           properties:
             jumpTo: { type: string }
             maxIterations: { type: integer, minimum: 1, maximum: 20 }
+            exitCodes:
+              type: array
+              description: Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
+              items: { type: integer, minimum: 1, maximum: 255 }
         ticketState: { $ref: "#/components/schemas/TicketState" }
     PhaseView:
       allOf:

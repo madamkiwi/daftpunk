@@ -163,9 +163,12 @@ func statusBody(c statusComment, mention string, showText bool, mark string) str
 	case "approval":
 		if showText {
 			b.WriteString("A step is waiting for your approval in daftpunk. Replies here are not read; act in daftpunk.\n\n" +
-				block(str(c.detail, "step")+"\n"+str(c.detail, "prompt")))
+				block(str(c.detail, "step")+"\n"+str(c.detail, "prompt")+whyLine(c.detail)))
 		} else {
 			b.WriteString("An approval is waiting for you in daftpunk. Replies here are not read; act in daftpunk.\n")
+			if w := str(c.detail, "why"); w != "" {
+				b.WriteString(w + ".\n")
+			}
 		}
 	case "question":
 		if showText {
@@ -212,4 +215,13 @@ func block(text string) string {
 		fence += "`"
 	}
 	return fence + "text\n" + text + "\n" + fence + "\n"
+}
+
+// whyLine is the line saying why an approval came back. It holds only step names and an exit code,
+// never a command's output.
+func whyLine(d map[string]any) string {
+	if w := str(d, "why"); w != "" {
+		return "\n" + w
+	}
+	return ""
 }
