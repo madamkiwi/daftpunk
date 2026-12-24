@@ -181,7 +181,7 @@ func TestClosingTheTicketStopsTheCommand(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	time.Sleep(300 * time.Millisecond)
-	if err := en.app.Engine.Close(context.Background(), id, "closed by the operator"); err != nil {
+	if err := en.app.Engine.Close(context.Background(), id, "not_planned"); err != nil {
 		t.Fatal(err)
 	}
 	en.app.Dispatcher.Reconcile(context.Background()) // what the tickets event does
