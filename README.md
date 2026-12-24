@@ -146,6 +146,13 @@ An archived ticket, or one removed from the project, holds nothing. Starting one
 queue is held is refused, and the message names the ticket that holds it. A workflow with no
 `queue` is not affected.
 
+Closing a ticket, in daftpunk or by closing its issue on GitHub, stops what is running for it: the
+command or worker and every process it started. The ticket keeps its lease, and its queue, until
+that process has ended, so reopening it and starting again never runs beside the old one. For a
+command, the ticket's history records that it was stopped, how long it ran and the end of its
+output. The command may have written something before it stopped; daftpunk does not undo that. A
+command that finished at the same moment is recorded with its real result.
+
 ### Follow what it did
 
 - A ticket's page shows its full history. A rule's attach is recorded as the dispatcher's, with

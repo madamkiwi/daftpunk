@@ -23,8 +23,10 @@ JOIN workflows hw ON hw.id = hv.workflow_id AND lower(hw.queue) = lower(mw.queue
 WHERE me.id::text = $1
   AND NOT h.archived AND h.removed_at IS NULL
   AND (h.workflow_status = 'in_progress'
+       OR EXISTS (SELECT 1 FROM phase_attempts pa WHERE pa.ticket_id = h.id AND pa.process_running)
        OR (h.workflow_status = 'finished' AND h.close_state IN ('pending', 'unknown', 'rejected') AND h.issue_state = 'open'))
-  AND (NOT $2::boolean OR (h.started_at, coalesce(h.issue_number, 0)) < (me.started_at, coalesce(me.issue_number, 0)))
+  AND (NOT $2::boolean OR EXISTS (SELECT 1 FROM phase_attempts pa WHERE pa.ticket_id = h.id AND pa.process_running)
+       OR (h.started_at, coalesce(h.issue_number, 0)) < (me.started_at, coalesce(me.issue_number, 0)))
 ORDER BY h.started_at NULLS LAST, h.issue_number
 LIMIT 1`
 
