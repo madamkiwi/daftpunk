@@ -32,7 +32,7 @@ trust them with too much.
 ## Safe by default
 
 Nothing leaves your machine until you allow it. Reviews are dry runs, tickets stay local, and
-publishing, merging, closing issues, and posting status updates each have their own switch, all off. Workers
+publishing, merging, closing issues, commenting on issues, and posting status updates each have their own switch, all off. Workers
 cannot push or call GitHub themselves. While merging is off, nothing is merged; once it is on, a
 pull request merges as soon as its checks pass. No built-in workflow asks you before merging: Full
 Pipeline asks you to approve the plan, and Triage stops for your decision before any change.
@@ -168,6 +168,19 @@ curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json'
   the issue is closed. In a public repository, anyone can read that comment. A workflow that writes
   code, fails, or waits for you leaves its issue open, and so does one that finished before you turned
   the switch on.
+- With **Comment on issues** on (settings page, off by default), daftpunk adds a comment to a
+  ticket's issue when its workflow starts, when a step waits for your approval, when a worker asks a
+  question, and when a step fails and waits for you. Earlier comments are not edited, and nothing is
+  posted for steps that pass, automatic retries, or events from before you turned the switch on.
+  Set **Mention** to your GitHub login and the three comments that need you start with it.
+  - Failure comments name the step, the command, and the kind of failure, never its output. The
+    full error stays on the ticket page.
+  - Questions and approval prompts are posted only when the repository is private. In a public
+    repository, or when that cannot be confirmed, the comment only says that one is waiting.
+  - Replies on GitHub are not read: act in daftpunk.
+  - Comments come from your own GitHub account, so GitHub may not notify you, even when you are
+    mentioned, unless **Your own updates** is on in your GitHub notification settings.
+  - Comments are posted only while daftpunk is running. A stopped daftpunk posts nothing.
 - It runs once. If it fails, runs out of time, or the server stops, the phase fails and waits for
   you, because the command may have written something.
 

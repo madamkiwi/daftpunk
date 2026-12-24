@@ -111,6 +111,11 @@ type GitHubSettings struct {
 	// CloseIssues comments on and closes a ticket's issue when its workflow finishes without a pull
 	// request, under the operator's name. Off by default.
 	CloseIssues bool `json:"closeIssues"`
+	// CommentStatus comments on a ticket's issue when its workflow starts, waits for approval, asks
+	// a question, or fails, under the operator's name. Off by default.
+	CommentStatus bool `json:"commentStatus"`
+	// Mention is the GitHub login that comments needing the operator start with. Empty means none.
+	Mention string `json:"mention"`
 }
 
 // ProjectRef names a GitHub Project by its owner (an organisation or user login) and number.
@@ -273,6 +278,9 @@ func (s Settings) Validate() error {
 	}
 	if s.GitHub.PollSeconds < 30 {
 		problems = append(problems, "github.pollSeconds must be at least 30")
+	}
+	if m := s.GitHub.Mention; m != "" && !ValidLogin(m) {
+		problems = append(problems, "github.mention must be a GitHub login without an @, or empty")
 	}
 	seen := map[string]bool{}
 	for _, p := range s.GitHub.Projects {
@@ -498,4 +506,12 @@ func deepMerge(dst, src map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+var loginRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$`)
+
+// ValidLogin reports whether s is a GitHub login: up to 39 letters, digits and single hyphens,
+// not starting or ending with a hyphen.
+func ValidLogin(s string) bool {
+	return loginRe.MatchString(s) && !strings.Contains(s, "--")
 }

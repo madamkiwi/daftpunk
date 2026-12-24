@@ -22,6 +22,9 @@ import (
 // from the next stage, the dispatcher (begin, succeed, fail). Nothing here runs Claude Code.
 type Engine struct {
 	Pool *pgxpool.Pool
+	// CommentStatus tells whether github.commentStatus is on. When it is nil or false, no comment
+	// is queued for the issue, so turning it on never comments on earlier events.
+	CommentStatus func() bool
 }
 
 func refuse(format string, args ...any) error {
@@ -190,18 +193,22 @@ func (e *Engine) Start(ctx context.Context, ticketID, source string) error {
 			ticketID); err != nil {
 			return err
 		}
-		if err := tickets.Record(ctx, tx, ticketID, "workflow_started", t.state, t.state, source, nil); err != nil {
+		ev, err := tickets.RecordID(ctx, tx, ticketID, "workflow_started", t.state, t.state, source, nil)
+		if err != nil {
+			return err
+		}
+		if err := e.queueComment(ctx, tx, ticketID, ev, "started", "", "", map[string]any{}); err != nil {
 			return err
 		}
 		t.wfStatus = "in_progress"
-		return enter(ctx, tx, t, phases[0], source)
+		return e.enter(ctx, tx, t, phases[0], source)
 	})
 }
 
 // enter makes a phase current with a new attempt. Agent, action, and external phases become
 // ready for the dispatcher. A gate starts blocked: human approval waits for the operator, and the
 // other conditions are checked by the dispatcher's reconcile loop.
-func enter(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, source string) error {
+func (e *Engine) enter(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, source string) error {
 	var attempt int
 	if err := tx.QueryRow(ctx, `SELECT coalesce(max(attempt), 0) + 1 FROM phase_attempts
 		WHERE ticket_id::text = $1 AND run = $2 AND phase_key = $3`, t.id, t.run, p.Key).Scan(&attempt); err != nil {
@@ -234,23 +241,30 @@ func enter(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, source string) 
 			blocked_reason = $5, updated_at = now() WHERE id::text = $1`, t.id, p.Key, status, attemptID, reason); err != nil {
 		return err
 	}
-	if err := tickets.Record(ctx, tx, t.id, "phase_started", "", "", source,
-		map[string]any{"phase": p.Key, "attempt": attempt, "attemptId": attemptID}); err != nil {
+	ev, err := tickets.RecordID(ctx, tx, t.id, "phase_started", "", "", source,
+		map[string]any{"phase": p.Key, "attempt": attempt, "attemptId": attemptID})
+	if err != nil {
 		return err
 	}
-	_, err := tickets.Transition(ctx, tx, t.id, StateFor(p), tickets.SourceWorkflow, map[string]any{"phase": p.Key})
+	if prompt, ok := approvalPrompt(p); ok {
+		if err := e.queueComment(ctx, tx, t.id, ev, "approval", attemptID, "",
+			map[string]any{"step": p.Name, "prompt": prompt}); err != nil {
+			return err
+		}
+	}
+	_, err = tickets.Transition(ctx, tx, t.id, StateFor(p), tickets.SourceWorkflow, map[string]any{"phase": p.Key})
 	return err
 }
 
 // advance moves past phase key: to the next phase, or, after the last, finishes the workflow and
 // closes the ticket, which emits the same closed event as any other close (design rule R6).
-func advance(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, key, source string) error {
+func (e *Engine) advance(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, key, source string) error {
 	i := indexOf(phases, key)
 	if i < 0 {
 		return fmt.Errorf("phase %q is not in the pinned workflow", key)
 	}
 	if i+1 < len(phases) {
-		return enter(ctx, tx, t, phases[i+1], source)
+		return e.enter(ctx, tx, t, phases[i+1], source)
 	}
 	// A pull request closes its own issue when it merges, and commits without one are not delivered
 	// yet. Only a workflow with neither asks the GitHub sync to close the issue.
@@ -374,7 +388,7 @@ func (e *Engine) Approve(ctx context.Context, ticketID, attemptID string) error 
 			_, err := tx.Exec(ctx, `UPDATE tickets SET blocked_reason = 'approved; waiting for the other conditions' WHERE id::text = $1`, ticketID)
 			return err
 		}
-		return succeed(ctx, tx, t, phases, p, attemptID, nil, tickets.SourceOperator)
+		return e.succeed(ctx, tx, t, phases, p, attemptID, nil, tickets.SourceOperator)
 	})
 }
 
@@ -427,11 +441,11 @@ func (e *Engine) Succeed(ctx context.Context, ticketID, attemptID string, output
 		if p.HumanApproval() && !a.approved {
 			return refuse("phase %q needs the operator's approval", p.Key)
 		}
-		return succeed(ctx, tx, t, phases, p, attemptID, output, source)
+		return e.succeed(ctx, tx, t, phases, p, attemptID, output, source)
 	})
 }
 
-func succeed(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, p Phase, attemptID string, output map[string]any, source string) error {
+func (e *Engine) succeed(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, p Phase, attemptID string, output map[string]any, source string) error {
 	if output == nil {
 		output = map[string]any{}
 	}
@@ -449,13 +463,26 @@ func succeed(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, p Phas
 	if err := tickets.Record(ctx, tx, t.id, "phase_succeeded", "", "", source, map[string]any{"phase": p.Key, "attemptId": attemptID}); err != nil {
 		return err
 	}
-	return advance(ctx, tx, t, phases, p.Key, source)
+	return e.advance(ctx, tx, t, phases, p.Key, source)
 }
 
 // Fail fails the current attempt. If the phase names a phase to jump to and has failed no more
 // than its maximum iterations, that phase starts again with a new attempt; otherwise the phase is
 // failed and waits for the operator. Repeating it for an attempt that already failed is a no-op.
 func (e *Engine) Fail(ctx context.Context, ticketID, attemptID, reason, source string) error {
+	return e.FailWith(ctx, ticketID, attemptID, reason, Failure{}, source)
+}
+
+// Failure says how a step failed, for the comment on its issue, which never carries the reason
+// because that can hold a command's output. Kind is exit, timeout, server_stopped, or lease_lost;
+// empty means the step failed some other way. Code is the exit code for exit.
+type Failure struct {
+	Kind string
+	Code int
+}
+
+// FailWith is Fail with the kind of failure.
+func (e *Engine) FailWith(ctx context.Context, ticketID, attemptID, reason string, fk Failure, source string) error {
 	return e.inTx(ctx, func(tx pgx.Tx) error {
 		t, phases, p, a, done, err := current(ctx, tx, ticketID, attemptID, "failed")
 		if err != nil || done {
@@ -478,14 +505,19 @@ func (e *Engine) Fail(ctx context.Context, ticketID, attemptID, reason, source s
 				"to": f.JumpTo, "failure": failures, "maxIterations": f.MaxIterations, "reason": reason}); err != nil {
 				return err
 			}
-			return enter(ctx, tx, t, phases[indexOf(phases, f.JumpTo)], source)
+			return e.enter(ctx, tx, t, phases[indexOf(phases, f.JumpTo)], source)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET phase_status = 'failed', blocked_reason = $2, updated_at = now()
 			WHERE id::text = $1`, ticketID, reason); err != nil {
 			return err
 		}
-		return tickets.Record(ctx, tx, ticketID, "phase_failed", "", "", source,
+		ev, err := tickets.RecordID(ctx, tx, ticketID, "phase_failed", "", "", source,
 			map[string]any{"phase": p.Key, "attemptId": attemptID, "reason": reason, "failures": failures})
+		if err != nil {
+			return err
+		}
+		return e.queueComment(ctx, tx, ticketID, ev, "failed", attemptID, "", map[string]any{
+			"step": p.Name, "command": p.Command, "failure": fk.Kind, "code": fk.Code})
 	})
 }
 
@@ -520,7 +552,7 @@ func (e *Engine) RewindToChecks(ctx context.Context, ticketID, attemptID, reason
 			"to": phases[gate].Key, "reason": reason, "rewound": true}); err != nil {
 			return err
 		}
-		return enter(ctx, tx, t, phases[gate], source)
+		return e.enter(ctx, tx, t, phases[gate], source)
 	})
 }
 
@@ -547,7 +579,7 @@ func (e *Engine) Retry(ctx context.Context, ticketID, attemptID string) error {
 			map[string]any{"phase": p.Key, "attemptId": attemptID}); err != nil {
 			return err
 		}
-		return enter(ctx, tx, t, p, tickets.SourceOperator)
+		return e.enter(ctx, tx, t, p, tickets.SourceOperator)
 	})
 }
 

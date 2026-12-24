@@ -204,6 +204,11 @@ func (s *Service) RunOnce(ctx context.Context) (PassResult, error) {
 	if err != nil {
 		s.log().Warn("filing tickets as issues failed", "error", err)
 	}
+	// Status comments go first, so a workflow that finished quickly still gets its start comment
+	// before its issue is closed.
+	if err := s.PostStatus(ctx); err != nil {
+		s.log().Warn("commenting on issues failed", "error", err)
+	}
 	closed, err := s.CloseFinished(ctx)
 	res.Closed = closed
 	if err != nil {

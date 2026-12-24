@@ -69,6 +69,17 @@ func (c *Client) HasIssueComment(ctx context.Context, owner, repo string, number
 	}
 }
 
+// RepoPrivate reports whether a repository is private.
+func (c *Client) RepoPrivate(ctx context.Context, owner, repo string) (bool, error) {
+	var r struct {
+		Private bool `json:"private"`
+	}
+	if err := c.send(ctx, "GET", fmt.Sprintf("repos/%s/%s", owner, repo), nil, &r); err != nil {
+		return false, err
+	}
+	return r.Private, nil
+}
+
 // CommentOnIssue adds a comment to an issue.
 func (c *Client) CommentOnIssue(ctx context.Context, owner, repo string, number int, body string) error {
 	return c.send(ctx, "POST", fmt.Sprintf("repos/%s/%s/issues/%d/comments", owner, repo, number), map[string]any{"body": body}, nil)

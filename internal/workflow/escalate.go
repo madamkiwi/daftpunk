@@ -30,7 +30,7 @@ func (e *Engine) Requeue(ctx context.Context, ticketID, attemptID, why string, m
 		}
 		if exits >= maxExits {
 			q := fmt.Sprintf("The worker stopped %d times without submitting (last: %s). What should happen next?", exits, why)
-			return escalate(ctx, tx, t, p, attemptID, q, tickets.SourceDispatcher)
+			return e.escalate(ctx, tx, t, p, attemptID, q, tickets.SourceDispatcher)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'ready', started_at = NULL WHERE id::text = $1`, attemptID); err != nil {
 			return err
@@ -57,13 +57,14 @@ func (e *Engine) Escalate(ctx context.Context, ticketID, attemptID, question, so
 		if a.status != "running" {
 			return refuse("phase %q is %s, not running", p.Key, a.status)
 		}
-		return escalate(ctx, tx, t, p, attemptID, question, source)
+		return e.escalate(ctx, tx, t, p, attemptID, question, source)
 	})
 }
 
-func escalate(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, attemptID, question, source string) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO escalations (ticket_id, attempt_id, phase_key, question)
-		VALUES ($1::uuid, $2::uuid, $3, $4)`, t.id, attemptID, p.Key, question); err != nil {
+func (e *Engine) escalate(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, attemptID, question, source string) error {
+	var escalationID string
+	if err := tx.QueryRow(ctx, `INSERT INTO escalations (ticket_id, attempt_id, phase_key, question)
+		VALUES ($1::uuid, $2::uuid, $3, $4) RETURNING id::text`, t.id, attemptID, p.Key, question).Scan(&escalationID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'blocked', run_id = NULL WHERE id::text = $1`, attemptID); err != nil {
@@ -73,11 +74,16 @@ func escalate(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, attemptID, q
 		WHERE id::text = $1`, t.id, "waiting for your answer: "+question); err != nil {
 		return err
 	}
-	if err := tickets.Record(ctx, tx, t.id, "escalated", "", "", source,
-		map[string]any{"phase": p.Key, "attemptId": attemptID, "question": question}); err != nil {
+	ev, err := tickets.RecordID(ctx, tx, t.id, "escalated", "", "", source,
+		map[string]any{"phase": p.Key, "attemptId": attemptID, "question": question})
+	if err != nil {
 		return err
 	}
-	_, err := tickets.Transition(ctx, tx, t.id, "awaiting_input", source, map[string]any{"phase": p.Key})
+	if err := e.queueComment(ctx, tx, t.id, ev, "question", attemptID, escalationID,
+		map[string]any{"step": p.Name, "question": question}); err != nil {
+		return err
+	}
+	_, err = tickets.Transition(ctx, tx, t.id, "awaiting_input", source, map[string]any{"phase": p.Key})
 	return err
 }
 
@@ -120,7 +126,7 @@ func (e *Engine) Answer(ctx context.Context, ticketID, escalationID, answer stri
 			map[string]any{"phase": p.Key, "escalationId": escalationID}); err != nil {
 			return err
 		}
-		return enter(ctx, tx, t, p, tickets.SourceOperator)
+		return e.enter(ctx, tx, t, p, tickets.SourceOperator)
 	})
 }
 

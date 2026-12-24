@@ -172,7 +172,10 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	if err := a.Workflows.Seed(ctx); err != nil {
 		return nil, fmt.Errorf("seed workflow templates: %w", err)
 	}
-	a.Engine = &workflow.Engine{Pool: a.Pool}
+	// The switch is read when an event happens, so settings need not be loaded yet.
+	a.Engine = &workflow.Engine{Pool: a.Pool, CommentStatus: func() bool {
+		return a.Settings != nil && a.Settings.Get().GitHub.CommentStatus
+	}}
 	a.TicketStore = &tickets.Store{Pool: a.Pool}
 
 	// 2. Recover anything that was live when the last server stopped.
