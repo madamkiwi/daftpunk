@@ -264,7 +264,7 @@ func (t *Tools) call(ctx context.Context, c Claims, name string, args map[string
 		}
 		return "Noted.", record("worker_step", map[string]any{"message": clip(msg, 300)})
 	case "renew_lease":
-		if err := t.Leases.Renew(ctx, c.Ticket, c.Attempt, lease); err != nil {
+		if _, err := t.Leases.Renew(ctx, c.Ticket, c.Attempt, lease); err != nil {
 			return "", fmt.Errorf("%w; stop working and end your run", err)
 		}
 		return "Lease renewed.", nil

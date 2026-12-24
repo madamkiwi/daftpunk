@@ -146,6 +146,10 @@ An archived ticket, or one removed from the project, holds nothing. Starting one
 queue is held is refused, and the message names the ticket that holds it. A workflow with no
 `queue` is not affected.
 
+While a command or worker runs, daftpunk renews its lease on the ticket in Redis. If the lease is gone,
+because the computer slept or Redis restarted, daftpunk takes it back and the run goes on. The run is
+stopped only if another attempt holds the lease, or Redis does not answer for a whole `leaseSeconds`.
+
 Closing a ticket, in daftpunk or by closing its issue on GitHub, stops what is running for it: the
 command or worker and every process it started. The ticket keeps its lease, and its queue, until
 that process has ended, so reopening it and starting again never runs beside the old one. For a

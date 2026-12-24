@@ -518,12 +518,11 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 	runCtx, cancel := context.WithCancelCause(timed)
 	defer cancel(nil)
 	defer d.setStop(c.attempt, cancel)()
-	ended := make(chan struct{})
-	d.holdLease(runCtx, cancel, c, ttl, ended)
+	stopHolding := d.holdLease(runCtx, cancel, c, ttl)
 
 	subject := b.Ref
 	runID, _, runErr := d.Runs.Execute(runCtx, runs.Spec{Kind: "dispatch", Subject: subject, Role: role, Worker: worker, Request: req})
-	close(ended)
+	stopHolding()
 	if runID != "" {
 		_ = d.Engine.AttachRun(bg, c.attempt, runID)
 	}
@@ -557,24 +556,38 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 	requeue(why)
 }
 
-// holdLease renews the ticket's lease until the process has ended (ended is closed), not only
-// until runCtx ends, so the lease outlives a stop. On each renewal it also checks that the attempt
-// is still current, which catches a missed event. A failed renewal stops the run with errLeaseLost,
-// a no longer current attempt with errTicketClosed.
-func (d *Dispatcher) holdLease(runCtx context.Context, cancel context.CancelCauseFunc, c candidate, ttl time.Duration, ended <-chan struct{}) {
+// holdLease renews the ticket's lease until the returned function is called, which must be when the
+// process has ended, not when runCtx ends, so the lease outlives a stop. That function waits for a
+// renewal in progress, so the lease can be released after it. On each renewal it also checks that the
+// attempt is still current, which catches a missed event: one that is not stops with errTicketClosed.
+// A lease held by another attempt, or no answer from Redis for a whole ttl, stops the run with
+// errLeaseLost.
+func (d *Dispatcher) holdLease(runCtx context.Context, cancel context.CancelCauseFunc, c candidate, ttl time.Duration) func() {
+	ended, done := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(done)
 		t := time.NewTicker(ttl / 3)
 		defer t.Stop()
+		bg := context.WithoutCancel(runCtx)
+		renewed := time.Now()
 		for {
 			select {
 			case <-ended:
 				return
 			case <-t.C:
-				bg := context.WithoutCancel(runCtx)
-				if err := d.Leases.Renew(bg, c.ticket, c.attempt, ttl); err != nil {
+				retaken, err := d.Leases.Renew(bg, c.ticket, c.attempt, ttl)
+				switch {
+				case errors.Is(err, ErrLeaseLost) || err != nil && time.Since(renewed) >= ttl:
 					d.log().Warn("dispatch: lease renewal failed; stopping the run", "ticket", c.ticket, "error", err)
 					cancel(errLeaseLost)
 					continue
+				case err != nil:
+					d.log().Warn("dispatch: lease renewal failed; trying again", "ticket", c.ticket, "error", err)
+				default:
+					renewed = time.Now()
+					if retaken {
+						d.log().Warn("dispatch: the lease was gone and was taken back; the computer may have slept, or Redis restarted", "ticket", c.ticket)
+					}
 				}
 				if live, err := d.Engine.AttemptLive(bg, c.ticket, c.attempt); err == nil && !live {
 					cancel(errTicketClosed)
@@ -582,6 +595,10 @@ func (d *Dispatcher) holdLease(runCtx context.Context, cancel context.CancelCaus
 			}
 		}
 	}()
+	return func() {
+		close(ended)
+		<-done
+	}
 }
 
 // writeMCPConfig writes the worker's tool configuration, with its credential, outside any
