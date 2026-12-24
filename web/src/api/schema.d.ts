@@ -1503,6 +1503,8 @@ export interface components {
             description: string;
             builtin: boolean;
             archived: boolean;
+            /** @description Tickets of workflows that name the same queue run one at a time within a project. Empty for none. */
+            queue: string;
             version: number;
             versionId: string;
             phases: components["schemas"]["Phase"][];
@@ -1516,6 +1518,7 @@ export interface components {
             description?: string;
             phases?: components["schemas"]["Phase"][];
             archived?: boolean;
+            queue?: string;
         };
         WorkStream: {
             id: string;

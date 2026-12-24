@@ -117,10 +117,11 @@ type workflowBody struct {
 	Description *string           `json:"description"`
 	Phases      *[]workflow.Phase `json:"phases"`
 	Archived    *bool             `json:"archived"`
+	Queue       *string           `json:"queue"`
 }
 
 func (b workflowBody) input() workflow.Input {
-	return workflow.Input{Name: b.Name, Description: b.Description, Phases: b.Phases, Archived: b.Archived}
+	return workflow.Input{Name: b.Name, Description: b.Description, Phases: b.Phases, Archived: b.Archived, Queue: b.Queue}
 }
 
 func decodeWorkflow(w http.ResponseWriter, r *http.Request) (workflowBody, bool) {
