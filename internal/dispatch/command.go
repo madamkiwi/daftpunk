@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -79,13 +80,26 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 	if limit <= 0 {
 		limit = settings.DefaultCommandMinutes * time.Minute
 	}
-	runCtx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-	leaseLost := d.holdLease(runCtx, cancel, c, ttl)
+	timed, stopTimer := context.WithTimeout(ctx, limit)
+	defer stopTimer()
+	runCtx, cancel := context.WithCancelCause(timed)
+	defer cancel(nil)
+	defer d.setStop(c.attempt, cancel)()
+	ended := make(chan struct{})
+	d.holdLease(runCtx, cancel, c, ttl, ended)
 	started := time.Now()
-	out, err := execCommand(runCtx, cfg.Dir, cfg.Command, commandEnv(os.Environ(), wt.Path, ref))
+	out, killed, err := execCommand(runCtx, cfg.Dir, cfg.Command, commandEnv(os.Environ(), wt.Path, ref))
+	close(ended)
 	seconds := int(time.Since(started).Seconds())
 	tail := lastText(out, commandOutput)
+	if errors.Is(context.Cause(runCtx), errTicketClosed) && killed {
+		// Closing the ticket stopped it. The attempt is cancelled, so the engine would refuse a
+		// result; the history says what happened instead.
+		_ = tickets.Record(bg, d.Pool, c.ticket, "command_stopped", "", "", tickets.SourceDispatcher, map[string]any{
+			"phase": c.phase.Key, "attemptId": c.attempt, "command": name, "seconds": seconds, "output": tail,
+			"message": fmt.Sprintf("The ticket was closed, so the command %q was stopped after %ds. It may have written something before it stopped.", name, seconds)})
+		return
+	}
 	_ = tickets.Record(bg, d.Pool, c.ticket, "command_run", "", "", tickets.SourceDispatcher, map[string]any{
 		"phase": c.phase.Key, "attemptId": c.attempt, "command": name, "ok": err == nil, "seconds": seconds})
 	if err == nil {
@@ -101,12 +115,11 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 	if errors.As(err, &exit) {
 		kind.Code = exit.ExitCode()
 	}
-	select {
-	case <-leaseLost:
-		kind = workflow.Failure{Kind: "lease_lost"}
-		why = fmt.Sprintf("the ticket lease was lost while the command %q ran, so it was stopped. Check what it did, then retry", name)
-	default:
+	{
 		switch {
+		case errors.Is(context.Cause(runCtx), errLeaseLost):
+			kind = workflow.Failure{Kind: "lease_lost"}
+			why = fmt.Sprintf("the ticket lease was lost while the command %q ran, so it was stopped. Check what it did, then retry", name)
 		case ctx.Err() != nil:
 			kind = workflow.Failure{Kind: "server_stopped"}
 			why = fmt.Sprintf("the server stopped while the command %q ran. Check what it did, then retry", name)
@@ -164,19 +177,32 @@ func commandEnv(environ []string, worktree, ref string) []string {
 
 // execCommand runs argv in dir and returns its combined output. When ctx ends, the whole process
 // group is stopped, so a script's children do not outlive it.
-func execCommand(ctx context.Context, dir string, argv, env []string) (string, error) {
+// killed is true only when the group was signalled by the cancel, so a command that ended on its
+// own just as the context ended is not reported as stopped.
+func execCommand(ctx context.Context, dir string, argv, env []string) (out string, killed bool, err error) {
 	if len(argv) == 0 {
-		return "", errors.New("the command is empty")
+		return "", false, errors.New("the command is empty")
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env = dir, env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	var sent atomic.Bool
+	cmd.Cancel = func() error {
+		switch err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); {
+		case err == nil:
+			sent.Store(true)
+			return nil
+		case errors.Is(err, syscall.ESRCH):
+			return os.ErrProcessDone
+		default:
+			return err
+		}
+	}
 	cmd.WaitDelay = 5 * time.Second
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
-	err := cmd.Run()
-	return buf.String(), err
+	err = cmd.Run()
+	return buf.String(), sent.Load(), err
 }
 
 // lastText is the end of s, whole lines only, in at most limit bytes.

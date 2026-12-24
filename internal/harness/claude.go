@@ -174,7 +174,11 @@ func (c *Claude) Run(ctx context.Context, req Request, sink Sink) (*Result, erro
 		if cmd.Process == nil {
 			return nil
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		pgid := cmd.Process.Pid
+		// A child that ignores SIGTERM would outlive the leader, which is the only process Go kills
+		// after WaitDelay, so the whole group is killed just before that.
+		time.AfterFunc(9*time.Second, func() { _ = syscall.Kill(-pgid, syscall.SIGKILL) })
+		return syscall.Kill(-pgid, syscall.SIGTERM)
 	}
 	cmd.WaitDelay = 10 * time.Second
 	stderr := &tailBuffer{max: 4096}

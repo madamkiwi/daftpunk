@@ -428,6 +428,33 @@ func (e *Engine) Approve(ctx context.Context, ticketID, attemptID string) error 
 // Begin claims a ready phase for a worker: ready becomes running, by compare-and-swap on the
 // attempt. It runs the shared dependency check, since it starts a worker (design rule R3).
 func (e *Engine) Begin(ctx context.Context, ticketID, attemptID, source string) error {
+	return e.begin(ctx, ticketID, attemptID, source, false)
+}
+
+// BeginProcess is Begin for an attempt whose process the dispatcher starts. It also marks the
+// attempt's process as running, which holds the ticket's queue until ProcessEnded, even if the
+// ticket is closed meanwhile.
+func (e *Engine) BeginProcess(ctx context.Context, ticketID, attemptID, source string) error {
+	return e.begin(ctx, ticketID, attemptID, source, true)
+}
+
+// ProcessEnded clears the mark BeginProcess set.
+func (e *Engine) ProcessEnded(ctx context.Context, attemptID string) error {
+	_, err := e.Pool.Exec(ctx, `UPDATE phase_attempts SET process_running = false WHERE id::text = $1 AND process_running`, attemptID)
+	return err
+}
+
+// AttemptLive reports whether the attempt is still the ticket's current one in a workflow that is
+// in progress and has not been cancelled.
+func (e *Engine) AttemptLive(ctx context.Context, ticketID, attemptID string) (bool, error) {
+	var ok bool
+	err := e.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tickets t JOIN phase_attempts a ON a.id = t.phase_attempt_id
+		WHERE t.id::text = $1 AND a.id::text = $2 AND a.status <> 'cancelled' AND t.workflow_status = 'in_progress')`,
+		ticketID, attemptID).Scan(&ok)
+	return ok, err
+}
+
+func (e *Engine) begin(ctx context.Context, ticketID, attemptID, source string, process bool) error {
 	return e.inTx(ctx, func(tx pgx.Tx) error {
 		t, _, p, a, done, err := current(ctx, tx, ticketID, attemptID, "running")
 		if err != nil {
@@ -448,8 +475,8 @@ func (e *Engine) Begin(ctx context.Context, ticketID, attemptID, source string) 
 		if err := queueFree(ctx, tx, t, "start a worker"); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'running', started_at = now()
-			WHERE id::text = $1 AND status = 'ready' AND (retry_at IS NULL OR retry_at <= now())`, attemptID)
+		tag, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'running', started_at = now(), process_running = $2
+			WHERE id::text = $1 AND status = 'ready' AND (retry_at IS NULL OR retry_at <= now())`, attemptID, process)
 		if err != nil {
 			return err
 		}

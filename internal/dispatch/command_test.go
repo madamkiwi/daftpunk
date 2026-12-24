@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/madamkiwi/daftpunk/internal/dispatch"
 	"github.com/madamkiwi/daftpunk/internal/workflow"
@@ -162,6 +163,48 @@ func TestCommandSettingsAreChecked(t *testing.T) {
 		if _, err := en.app.Settings.Patch(context.Background(), patch); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
+	}
+}
+
+// Closing the ticket stops a running command and what it started, and the history says so.
+func TestClosingTheTicketStopsTheCommand(t *testing.T) {
+	en := setup(t)
+	en.commandFlow()
+	mark := filepath.Join(t.TempDir(), "late")
+	en.setReport("acme/widgets", fmt.Sprintf("echo started; (sleep 3; touch '%s') & wait", mark))
+	id := en.started(1, "Run and ask")
+	en.app.Dispatcher.Reconcile(context.Background())
+	for i := 0; i < 100; i++ {
+		if _, running := en.app.Dispatcher.Status(); len(running) > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := en.app.Engine.Close(context.Background(), id, "not_planned"); err != nil {
+		t.Fatal(err)
+	}
+	en.app.Dispatcher.Reconcile(context.Background()) // what the tickets event does
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, running := en.app.Dispatcher.Status(); len(running) == 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	var detail string
+	en.row(`SELECT coalesce((SELECT detail::text FROM ticket_events WHERE ticket_id::text = $1 AND kind = 'command_stopped'), '')`, &detail, id)
+	if !strings.Contains(detail, "started") || !strings.Contains(detail, "may have written") {
+		t.Fatalf("the stop was not recorded: %q", detail)
+	}
+	var held bool
+	en.row(`SELECT EXISTS (SELECT 1 FROM phase_attempts WHERE ticket_id::text = $1 AND process_running)`, &held, id)
+	if held {
+		t.Fatal("the process is over, so it must not hold the queue")
+	}
+	time.Sleep(3500 * time.Millisecond)
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("a child outlived the closed ticket")
 	}
 }
 

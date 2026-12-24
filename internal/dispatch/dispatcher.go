@@ -50,6 +50,8 @@ type Dispatcher struct {
 
 	mu      sync.Mutex
 	running map[string]Running // by phase attempt
+	// stops cancels a running attempt's process, by phase attempt.
+	stops map[string]context.CancelCauseFunc
 	// required caches each base branch's required checks for requiredTTL.
 	reqMu    sync.Mutex
 	required map[string]requiredChecks
@@ -96,6 +98,7 @@ func (d *Dispatcher) init() {
 	defer d.mu.Unlock()
 	if d.running == nil {
 		d.running = map[string]Running{}
+		d.stops = map[string]context.CancelCauseFunc{}
 		d.kick = make(chan struct{}, 1)
 	}
 }
@@ -176,6 +179,62 @@ func (d *Dispatcher) Status() (Pass, []Running) {
 	return d.last, list
 }
 
+// errTicketClosed is the cause of a run stopped because its attempt was cancelled; errLeaseLost,
+// of one stopped because its lease could not be renewed.
+var (
+	errTicketClosed = errors.New("the ticket was closed")
+	errLeaseLost    = errors.New("the ticket lease was lost")
+)
+
+// setStop registers the function that stops an attempt's process, and returns how to forget it.
+func (d *Dispatcher) setStop(attempt string, stop context.CancelCauseFunc) func() {
+	d.init()
+	d.mu.Lock()
+	d.stops[attempt] = stop
+	d.mu.Unlock()
+	return func() {
+		d.mu.Lock()
+		delete(d.stops, attempt)
+		d.mu.Unlock()
+	}
+}
+
+// stopCancelled stops the process of every running attempt that is no longer current: it was
+// cancelled, replaced, or its workflow is not in progress.
+func (d *Dispatcher) stopCancelled(ctx context.Context) {
+	d.mu.Lock()
+	ids := make([]string, 0, len(d.stops))
+	for id := range d.stops {
+		ids = append(ids, id)
+	}
+	d.mu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := d.Pool.Query(ctx, `SELECT a.id::text FROM phase_attempts a JOIN tickets t ON t.id = a.ticket_id
+		WHERE a.id::text = ANY($1) AND (a.status = 'cancelled' OR t.phase_attempt_id IS DISTINCT FROM a.id
+			OR t.workflow_status <> 'in_progress')`, ids)
+	if err != nil {
+		d.log().Warn("dispatch: could not look for cancelled attempts", "error", err)
+		return
+	}
+	var gone []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			gone = append(gone, id)
+		}
+	}
+	rows.Close()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, id := range gone {
+		if stop := d.stops[id]; stop != nil {
+			stop(errTicketClosed)
+		}
+	}
+}
+
 type candidate struct {
 	ticket, attempt string
 	phase           workflow.Phase
@@ -194,6 +253,7 @@ func (d *Dispatcher) Reconcile(ctx context.Context) Pass {
 		d.mu.Unlock()
 	}()
 
+	d.stopCancelled(ctx)
 	removed, err := d.cleanup(ctx)
 	pass.Removed = removed
 	if err != nil {
@@ -289,7 +349,7 @@ func (d *Dispatcher) launch(ctx context.Context, c candidate) bool {
 	if err != nil || !ok {
 		return false
 	}
-	if err := d.Engine.Begin(ctx, c.ticket, c.attempt, tickets.SourceDispatcher); err != nil {
+	if err := d.Engine.BeginProcess(ctx, c.ticket, c.attempt, tickets.SourceDispatcher); err != nil {
 		_ = d.Leases.Release(context.WithoutCancel(ctx), c.ticket, c.attempt)
 		if !errors.Is(err, tickets.ErrRefused) {
 			d.log().Warn("dispatch: claim failed", "ticket", c.ticket, "error", err)
@@ -372,7 +432,14 @@ func DryRunEnv(dataDir string) []string {
 
 func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 	bg := context.WithoutCancel(ctx)
-	defer func() { _ = d.Leases.Release(bg, c.ticket, c.attempt) }()
+	// The lease and the queue are kept until the process has ended: the flag is cleared first, and
+	// the lease released after, so a restarted ticket cannot run beside the old process.
+	defer func() {
+		if err := d.Engine.ProcessEnded(bg, c.attempt); err != nil {
+			d.log().Warn("dispatch: could not clear the running flag", "ticket", c.ticket, "error", err)
+		}
+		_ = d.Leases.Release(bg, c.ticket, c.attempt)
+	}()
 	if isCommand(c.phase) {
 		d.runCommand(ctx, c, ttl)
 		return
@@ -446,12 +513,17 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 	req.AllowedTools = []string{"mcp__daftpunk__*", "Bash"}
 	req.StrictMCP = true
 
-	runCtx, cancel := context.WithTimeout(ctx, time.Duration(cur.Dispatch.RunMinutes)*time.Minute)
-	defer cancel()
-	leaseLost := d.holdLease(runCtx, cancel, c, ttl)
+	timed, stopTimer := context.WithTimeout(ctx, time.Duration(cur.Dispatch.RunMinutes)*time.Minute)
+	defer stopTimer()
+	runCtx, cancel := context.WithCancelCause(timed)
+	defer cancel(nil)
+	defer d.setStop(c.attempt, cancel)()
+	ended := make(chan struct{})
+	d.holdLease(runCtx, cancel, c, ttl, ended)
 
 	subject := b.Ref
 	runID, _, runErr := d.Runs.Execute(runCtx, runs.Spec{Kind: "dispatch", Subject: subject, Role: role, Worker: worker, Request: req})
+	close(ended)
 	if runID != "" {
 		_ = d.Engine.AttachRun(bg, c.attempt, runID)
 	}
@@ -472,44 +544,44 @@ func (d *Dispatcher) work(ctx context.Context, c candidate, ttl time.Duration) {
 		return // the worker submitted or escalated
 	}
 	why := "the worker exited without submitting"
-	select {
-	case <-leaseLost:
+	switch {
+	case errors.Is(context.Cause(runCtx), errLeaseLost):
 		why = "the ticket lease was lost"
-	default:
-		switch {
-		case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-			why = fmt.Sprintf("the run hit its %d-minute limit", cur.Dispatch.RunMinutes)
-		case ctx.Err() != nil:
-			why = "the server stopped"
-		case runErr != nil:
-			why = "the run failed: " + clip(runErr.Error(), 300)
-		}
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		why = fmt.Sprintf("the run hit its %d-minute limit", cur.Dispatch.RunMinutes)
+	case ctx.Err() != nil:
+		why = "the server stopped"
+	case runErr != nil:
+		why = "the run failed: " + clip(runErr.Error(), 300)
 	}
 	requeue(why)
 }
 
-// holdLease renews the ticket's lease until runCtx ends. When a renewal fails it closes the
-// returned channel and calls cancel, which stops the run.
-func (d *Dispatcher) holdLease(runCtx context.Context, cancel context.CancelFunc, c candidate, ttl time.Duration) <-chan struct{} {
-	lost := make(chan struct{})
+// holdLease renews the ticket's lease until the process has ended (ended is closed), not only
+// until runCtx ends, so the lease outlives a stop. On each renewal it also checks that the attempt
+// is still current, which catches a missed event. A failed renewal stops the run with errLeaseLost,
+// a no longer current attempt with errTicketClosed.
+func (d *Dispatcher) holdLease(runCtx context.Context, cancel context.CancelCauseFunc, c candidate, ttl time.Duration, ended <-chan struct{}) {
 	go func() {
 		t := time.NewTicker(ttl / 3)
 		defer t.Stop()
 		for {
 			select {
-			case <-runCtx.Done():
+			case <-ended:
 				return
 			case <-t.C:
-				if err := d.Leases.Renew(context.WithoutCancel(runCtx), c.ticket, c.attempt, ttl); err != nil {
+				bg := context.WithoutCancel(runCtx)
+				if err := d.Leases.Renew(bg, c.ticket, c.attempt, ttl); err != nil {
 					d.log().Warn("dispatch: lease renewal failed; stopping the run", "ticket", c.ticket, "error", err)
-					close(lost)
-					cancel()
-					return
+					cancel(errLeaseLost)
+					continue
+				}
+				if live, err := d.Engine.AttemptLive(bg, c.ticket, c.attempt); err == nil && !live {
+					cancel(errTicketClosed)
 				}
 			}
 		}
 	}()
-	return lost
 }
 
 // writeMCPConfig writes the worker's tool configuration, with its credential, outside any
@@ -697,6 +769,10 @@ func Recover(ctx context.Context, pool *pgxpool.Pool, engine *workflow.Engine, m
 		items = append(items, it)
 	}
 	rows.Close()
+	// Their processes died with the server, so they no longer hold a queue.
+	if _, err := pool.Exec(ctx, `UPDATE phase_attempts SET process_running = false WHERE process_running`); err != nil {
+		return 0, err
+	}
 	const why = "the server restarted while this ran"
 	for _, it := range items {
 		var err error
