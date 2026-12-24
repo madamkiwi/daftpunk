@@ -127,6 +127,25 @@ Anyone who can add labels in the repository can start a worker this way. The saf
 still apply: workers cannot push, publishing and merging have their own switches, and the
 dispatch concurrency limits how many run at once.
 
+### Run issues one at a time
+
+Some workflows must not overlap, for example two that write to the same database. Give each of
+them the same `queue` name (set it when you create or change a workflow; built-in workflows are
+copied first):
+
+```bash
+curl -X PATCH localhost:8090/api/v1/workflows/WORKFLOW_ID -H 'Content-Type: application/json' -d '{"queue": "database"}'
+```
+
+Tickets whose workflows name the same queue run one at a time within a project, across workflows.
+Names match without regard to case. The lowest issue number goes first, and the others stay
+attached and start by themselves when their turn comes. A ticket holds its queue from its start
+until it is closed, including while it waits for an approval or an answer, and after a failure.
+If daftpunk is to close its issue on GitHub, the queue frees only once GitHub has closed it.
+An archived ticket, or one removed from the project, holds nothing. Starting one by hand while the
+queue is held is refused, and the message names the ticket that holds it. A workflow with no
+`queue` is not affected.
+
 ### Follow what it did
 
 - A ticket's page shows its full history. A rule's attach is recorded as the dispatcher's, with

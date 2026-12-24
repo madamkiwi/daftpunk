@@ -1401,13 +1401,14 @@ components:
         phases: { type: array, items: { $ref: "#/components/schemas/PhaseView" } }
     Workflow:
       type: object
-      required: [id, name, description, builtin, archived, version, versionId, phases, ticketsPinned, updatedAt]
+      required: [id, name, description, builtin, archived, queue, version, versionId, phases, ticketsPinned, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
         description: { type: string }
         builtin: { type: boolean }
         archived: { type: boolean }
+        queue: { type: string, description: Tickets of workflows that name the same queue run one at a time within a project. Empty for none. }
         version: { type: integer }
         versionId: { type: string }
         phases: { type: array, items: { $ref: "#/components/schemas/Phase" } }
@@ -1420,6 +1421,7 @@ components:
         description: { type: string }
         phases: { type: array, items: { $ref: "#/components/schemas/Phase" } }
         archived: { type: boolean }
+        queue: { type: string }
     WorkStream:
       type: object
       required: [id, projectId, title, plan, branch, tickets, updatedAt]

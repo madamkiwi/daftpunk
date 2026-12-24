@@ -2476,6 +2476,9 @@ type Workflow struct {
 	Name        string  `json:"name"`
 	Phases      []Phase `json:"phases"`
 
+	// Queue Tickets of workflows that name the same queue run one at a time within a project. Empty for none.
+	Queue string `json:"queue"`
+
 	// TicketsPinned Tickets whose workflow is attached or in progress on any version.
 	TicketsPinned int       `json:"ticketsPinned"`
 	UpdatedAt     time.Time `json:"updatedAt"`
@@ -2489,6 +2492,7 @@ type WorkflowInput struct {
 	Description *string  `json:"description,omitempty"`
 	Name        *string  `json:"name,omitempty"`
 	Phases      *[]Phase `json:"phases,omitempty"`
+	Queue       *string  `json:"queue,omitempty"`
 }
 
 // Conflict defines model for Conflict.

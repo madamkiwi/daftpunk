@@ -24,14 +24,16 @@ type InvalidError struct{ Problems []string }
 func (e *InvalidError) Error() string { return "invalid workflow: " + strings.Join(e.Problems, "; ") }
 
 type Workflow struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Builtin     bool    `json:"builtin"`
-	Archived    bool    `json:"archived"`
-	Version     int     `json:"version"`
-	VersionID   string  `json:"versionId"`
-	Phases      []Phase `json:"phases"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Builtin     bool   `json:"builtin"`
+	Archived    bool   `json:"archived"`
+	// Queue names a queue: tickets whose workflows name the same queue run one at a time.
+	Queue     string  `json:"queue"`
+	Version   int     `json:"version"`
+	VersionID string  `json:"versionId"`
+	Phases    []Phase `json:"phases"`
 	// TicketsPinned counts open tickets whose workflow is attached or in progress.
 	TicketsPinned int       `json:"ticketsPinned"`
 	UpdatedAt     time.Time `json:"updatedAt"`
@@ -90,7 +92,7 @@ func sameJSON(a, b []byte) bool {
 	return string(ja) == string(jb)
 }
 
-const workflowSelect = `SELECT w.id::text, w.name, w.description, w.builtin, w.archived, v.version, v.id::text, v.phases,
+const workflowSelect = `SELECT w.id::text, w.name, w.description, w.builtin, w.archived, w.queue, v.version, v.id::text, v.phases,
 	(SELECT count(*) FROM tickets t JOIN workflow_versions tv ON tv.id = t.workflow_version_id
 		WHERE tv.workflow_id = w.id AND t.workflow_status IN ('attached', 'in_progress')), w.updated_at
 	FROM workflows w JOIN LATERAL (SELECT * FROM workflow_versions v WHERE v.workflow_id = w.id
@@ -99,7 +101,7 @@ const workflowSelect = `SELECT w.id::text, w.name, w.description, w.builtin, w.a
 func scanWorkflow(row pgx.Row) (Workflow, error) {
 	var w Workflow
 	var phases []byte
-	err := row.Scan(&w.ID, &w.Name, &w.Description, &w.Builtin, &w.Archived, &w.Version, &w.VersionID, &phases,
+	err := row.Scan(&w.ID, &w.Name, &w.Description, &w.Builtin, &w.Archived, &w.Queue, &w.Version, &w.VersionID, &phases,
 		&w.TicketsPinned, &w.UpdatedAt)
 	if err == nil {
 		err = json.Unmarshal(phases, &w.Phases)
@@ -140,6 +142,21 @@ type Input struct {
 	Description *string
 	Phases      *[]Phase
 	Archived    *bool
+	Queue       *string
+}
+
+const maxQueue = 100
+
+// cleanQueue trims a queue name and reports a problem when it is too long.
+func cleanQueue(q *string) (string, []string) {
+	if q == nil {
+		return "", nil
+	}
+	c := strings.TrimSpace(*q)
+	if len([]rune(c)) > maxQueue {
+		return c, []string{"a queue name can have at most 100 characters"}
+	}
+	return c, nil
 }
 
 func (s *Store) Create(ctx context.Context, in Input) (Workflow, error) {
@@ -152,6 +169,8 @@ func (s *Store) Create(ctx context.Context, in Input) (Workflow, error) {
 	} else {
 		problems = append(problems, Validate(*in.Phases)...)
 	}
+	queue, qp := cleanQueue(in.Queue)
+	problems = append(problems, qp...)
 	if len(problems) > 0 {
 		return Workflow{}, &InvalidError{Problems: problems}
 	}
@@ -166,8 +185,8 @@ func (s *Store) Create(ctx context.Context, in Input) (Workflow, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO workflows (name, description) VALUES ($1, $2) RETURNING id::text`,
-		strings.TrimSpace(*in.Name), desc).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO workflows (name, description, queue) VALUES ($1, $2, $3) RETURNING id::text`,
+		strings.TrimSpace(*in.Name), desc, queue).Scan(&id)
 	if isUnique(err) {
 		return Workflow{}, ErrConflict
 	}
@@ -199,6 +218,10 @@ func (s *Store) Update(ctx context.Context, id string, in Input) (Workflow, erro
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
 		return cur, &InvalidError{Problems: []string{"a workflow needs a name"}}
 	}
+	queue, qp := cleanQueue(in.Queue)
+	if len(qp) > 0 {
+		return cur, &InvalidError{Problems: qp}
+	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return cur, err
@@ -219,6 +242,11 @@ func (s *Store) Update(ctx context.Context, id string, in Input) (Workflow, erro
 	}
 	if in.Archived != nil {
 		if _, err := tx.Exec(ctx, `UPDATE workflows SET archived = $2, updated_at = now() WHERE id::text = $1`, id, *in.Archived); err != nil {
+			return cur, err
+		}
+	}
+	if in.Queue != nil {
+		if _, err := tx.Exec(ctx, `UPDATE workflows SET queue = $2, updated_at = now() WHERE id::text = $1`, id, queue); err != nil {
 			return cur, err
 		}
 	}

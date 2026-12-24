@@ -34,7 +34,7 @@ func (d *Dispatcher) applyLabelRules(ctx context.Context) (int, error) {
 		WHERE p.followed AND p.dispatch_enabled AND NOT p.closed AND p.label_rules <> '[]'::jsonb
 			AND t.kind = 'issue' AND t.issue_state = 'open' AND t.removed_at IS NULL AND NOT t.archived
 			AND t.state = 'draft' AND t.workflow_version_id IS NULL AND cardinality(t.labels) > 0
-		ORDER BY t.priority, t.created_at`)
+		ORDER BY t.issue_number, t.repo_owner, t.repo_name, t.created_at`)
 	if err != nil {
 		return 0, err
 	}

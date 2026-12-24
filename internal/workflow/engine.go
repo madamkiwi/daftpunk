@@ -105,6 +105,19 @@ func depsClosed(ctx context.Context, tx pgx.Tx, t ticketRow, doing string) error
 	return nil
 }
 
+// queueFree applies the shared queue check (design rule R3). A failed lookup is an error, which
+// stops the step, so two tickets of one queue never run together.
+func queueFree(ctx context.Context, tx pgx.Tx, t ticketRow, doing string) error {
+	ref, err := tickets.QueueTurn(ctx, tx, t.id)
+	if err != nil {
+		return err
+	}
+	if ref != "" {
+		return refuse("cannot %s: the queue is held by %s", doing, ref)
+	}
+	return nil
+}
+
 // Attach pins the latest version of a workflow to a ticket. The check and the attach happen in one
 // transaction that locks the ticket, so a step cannot start in between (design rule R7). A
 // workflow in progress blocks a new attach; one that finished or was cancelled does not, so a
@@ -183,6 +196,9 @@ func (e *Engine) Start(ctx context.Context, ticketID, source string) error {
 			return refuse("the ticket's project is not followed or is closed")
 		}
 		if err := depsClosed(ctx, tx, t, "start"); err != nil {
+			return err
+		}
+		if err := queueFree(ctx, tx, t, "start"); err != nil {
 			return err
 		}
 		phases, err := phasesOf(ctx, tx, t.versionID)
@@ -377,6 +393,9 @@ func (e *Engine) Approve(ctx context.Context, ticketID, attemptID string) error 
 		if err := depsClosed(ctx, tx, t, "approve this step"); err != nil {
 			return err
 		}
+		if err := queueFree(ctx, tx, t, "approve this step"); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE phase_attempts SET approved_at = now() WHERE id::text = $1`, attemptID); err != nil {
 			return err
 		}
@@ -410,6 +429,9 @@ func (e *Engine) Begin(ctx context.Context, ticketID, attemptID, source string) 
 			return refuse("phase %q is %s, not ready", p.Key, a.status)
 		}
 		if err := depsClosed(ctx, tx, t, "start a worker"); err != nil {
+			return err
+		}
+		if err := queueFree(ctx, tx, t, "start a worker"); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE phase_attempts SET status = 'running', started_at = now()
