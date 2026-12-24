@@ -1148,6 +1148,7 @@ components:
             fileIssues: { type: boolean, description: "File tickets created in daftpunk as issues and add them to the project, under your name. Off by default." }
             closeIssues: { type: boolean, description: "Comment on and close a ticket's issue when its workflow finishes without a pull request, under your name. Off by default." }
             commentStatus: { type: boolean, description: "Comment on a ticket's issue when its workflow starts, waits for approval, asks a question, or fails, under your name. Off by default." }
+            statusLabel: { type: boolean, description: "Keep one daftpunk: label on a ticket's issue that shows its current step, under your name. Off by default." }
             mention: { type: string, description: "The GitHub login that comments needing you start with. Empty means no mention." }
     Command:
       type: object
@@ -1377,6 +1378,10 @@ components:
           properties:
             jumpTo: { type: string }
             maxIterations: { type: integer, minimum: 1, maximum: 20 }
+            exitCodes:
+              type: array
+              description: Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
+              items: { type: integer, minimum: 1, maximum: 255 }
         ticketState: { $ref: "#/components/schemas/TicketState" }
     PhaseView:
       allOf:

@@ -24,6 +24,9 @@ type Writer interface {
 	CommentOnIssue(ctx context.Context, owner, repo string, number int, body string) error
 	CloseIssue(ctx context.Context, owner, repo string, number int) error
 	RepoPrivate(ctx context.Context, owner, repo string) (bool, error)
+	EnsureLabel(ctx context.Context, owner, repo, name, color, description string) error
+	AddIssueLabel(ctx context.Context, owner, repo string, number int, name string) error
+	RemoveIssueLabel(ctx context.Context, owner, repo string, number int, name string) error
 }
 
 // NewTicket is a ticket created in daftpunk. Its issue body has four parts: Abstract (the

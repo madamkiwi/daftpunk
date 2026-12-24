@@ -1222,6 +1222,8 @@ export interface components {
                 closeIssues?: boolean;
                 /** @description Comment on a ticket's issue when its workflow starts, waits for approval, asks a question, or fails, under your name. Off by default. */
                 commentStatus?: boolean;
+                /** @description Keep one daftpunk: label on a ticket's issue that shows its current step, under your name. Off by default. */
+                statusLabel?: boolean;
                 /** @description The GitHub login that comments needing you start with. Empty means no mention. */
                 mention?: string;
             };
@@ -1479,6 +1481,8 @@ export interface components {
             onFailure?: {
                 jumpTo: string;
                 maxIterations: number;
+                /** @description Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator. */
+                exitCodes?: number[];
             };
             ticketState?: components["schemas"]["TicketState"];
         };

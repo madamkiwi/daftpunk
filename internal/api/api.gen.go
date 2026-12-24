@@ -1499,6 +1499,8 @@ type Phase struct {
 	Key       string  `json:"key"`
 	Name      string  `json:"name"`
 	OnFailure *struct {
+		// ExitCodes Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
+		ExitCodes     *[]int `json:"exitCodes,omitempty"`
 		JumpTo        string `json:"jumpTo"`
 		MaxIterations int    `json:"maxIterations"`
 	} `json:"onFailure,omitempty"`
@@ -1554,6 +1556,8 @@ type PhaseView struct {
 	Key       string  `json:"key"`
 	Name      string  `json:"name"`
 	OnFailure *struct {
+		// ExitCodes Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
+		ExitCodes     *[]int `json:"exitCodes,omitempty"`
 		JumpTo        string `json:"jumpTo"`
 		MaxIterations int    `json:"maxIterations"`
 	} `json:"onFailure,omitempty"`
@@ -2029,6 +2033,9 @@ type Settings struct {
 
 		// Projects GitHub Projects to follow. Each becomes a project with dispatch off.
 		Projects *[]ProjectRef `json:"projects,omitempty"`
+
+		// StatusLabel Keep one daftpunk: label on a ticket's issue that shows its current step, under your name. Off by default.
+		StatusLabel *bool `json:"statusLabel,omitempty"`
 	} `json:"github,omitempty"`
 	Harness *struct {
 		AllowOverage           *bool   `json:"allowOverage,omitempty"`

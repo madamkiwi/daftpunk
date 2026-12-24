@@ -119,6 +119,9 @@ type GitHubSettings struct {
 	// CommentStatus comments on a ticket's issue when its workflow starts, waits for approval, asks
 	// a question, or fails, under the operator's name. Off by default.
 	CommentStatus bool `json:"commentStatus"`
+	// StatusLabel keeps one daftpunk: label on a ticket's issue that shows its current step, under
+	// the operator's name. Off by default.
+	StatusLabel bool `json:"statusLabel"`
 	// Mention is the GitHub login that comments needing the operator start with. Empty means none.
 	Mention string `json:"mention"`
 }
