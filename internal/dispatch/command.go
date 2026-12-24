@@ -85,11 +85,10 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 	runCtx, cancel := context.WithCancelCause(timed)
 	defer cancel(nil)
 	defer d.setStop(c.attempt, cancel)()
-	ended := make(chan struct{})
-	d.holdLease(runCtx, cancel, c, ttl, ended)
+	stopHolding := d.holdLease(runCtx, cancel, c, ttl)
 	started := time.Now()
 	out, killed, err := execCommand(runCtx, cfg.Dir, cfg.Command, commandEnv(os.Environ(), wt.Path, ref))
-	close(ended)
+	stopHolding()
 	seconds := int(time.Since(started).Seconds())
 	tail := lastText(out, commandOutput)
 	if errors.Is(context.Cause(runCtx), errTicketClosed) && killed {
