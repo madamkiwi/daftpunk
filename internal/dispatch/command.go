@@ -20,10 +20,17 @@ import (
 // before approving, and short enough for a later worker's brief.
 const commandOutput = 6000
 
+// retryWaits is how long a safeToRepeat command waits before each run after the first. It runs at
+// most len(retryWaits)+1 = 3 times in all.
+var retryWaits = []time.Duration{time.Minute, 5 * time.Minute}
+
 // runCommand runs a run_command phase: the operator's command of that name, in the operator's own
 // folder. A workflow only names a command, so neither a ticket nor a worker can change what runs.
-// It runs once. A failure, a timeout, or a server stop fails the phase and nothing repeats it,
-// because the command may have written something (design rule R9).
+// By default it runs once: a failure, a timeout, or a server stop fails the phase and nothing
+// repeats it, because the command may have written something (design rule R9). A command the
+// operator marked safeToRepeat runs again after a server stop, a lost lease, or one of its
+// retryExitCodes, up to 3 runs in all. A timeout and any other exit code still fail.
+// The setting is read from the operator's settings, never from a ticket or a worker.
 func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Duration) {
 	bg := context.WithoutCancel(ctx)
 	var kind workflow.Failure
@@ -47,6 +54,20 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 	if !strings.EqualFold(cfg.Repo, owner+"/"+repo) {
 		fail(fmt.Sprintf("the command %q is set for %s, not for %s/%s", name, cfg.Repo, owner, repo))
 		return
+	}
+	var retries int
+	_ = d.Pool.QueryRow(ctx, `SELECT retries FROM phase_attempts WHERE id::text = $1`, c.attempt).Scan(&retries)
+	safe := cfg.SafeToRepeat
+	if retries > 0 && !safe {
+		fail(fmt.Sprintf("the command %q is no longer marked safeToRepeat, so it was not run again", name))
+		return
+	}
+	if safe {
+		// Recover runs before settings load, so the attempt carries the answer. If it cannot be
+		// written, the command runs as not safe.
+		if ok, err := d.Engine.Signal(ctx, c.ticket, c.attempt, "safeToRepeat", true); err != nil || !ok {
+			safe = false
+		}
 	}
 	wt, err := d.ensureWorktree(ctx, c.ticket)
 	if err != nil {
@@ -97,7 +118,36 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 	if tail != "" {
 		why += ":\n" + tail
 	}
+	if safe && retriable(kind, cfg.RetryExitCodes) {
+		retrying, err := d.Engine.RetryLater(bg, c.ticket, c.attempt, why, kind, retryWaits)
+		if err != nil {
+			d.log().Warn("dispatch: could not schedule a command retry", "ticket", c.ticket, "error", err)
+			fail(why)
+			return
+		}
+		if retrying {
+			wait := retryWaits[min(retries, len(retryWaits)-1)]
+			time.AfterFunc(wait, d.Kick) // the one-minute pass is the fallback
+		}
+		return
+	}
 	fail(why)
+}
+
+// retriable reports whether a failure of a safeToRepeat command may run again: the server stopped,
+// the lease was lost, or it exited with a code the operator listed. A timeout never does.
+func retriable(kind workflow.Failure, codes []int) bool {
+	switch kind.Kind {
+	case "server_stopped", "lease_lost":
+		return true
+	case "exit":
+		for _, c := range codes {
+			if c == kind.Code {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // commandEnv is the server's environment without daftpunk's own settings, which hold its database

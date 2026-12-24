@@ -287,6 +287,7 @@ const eventText: Record<string, string> = {
   pull_request_opened: "opened the pull request",
   publish_failed: "publishing failed",
   command_run: "ran one of your commands",
+  command_retry: "will run your command again",
   worktree_setup: "ran the repository setup command in the new worktree",
   branch_updated: "brought the branch up to date",
   branch_synced: "brought in new commits from the pull request branch",

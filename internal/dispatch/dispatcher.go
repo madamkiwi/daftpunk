@@ -249,7 +249,9 @@ func (d *Dispatcher) Reconcile(ctx context.Context) Pass {
 func (d *Dispatcher) candidates(ctx context.Context) ([]candidate, error) {
 	rows, err := d.Pool.Query(ctx, `SELECT t.id::text, t.phase_attempt_id::text, t.current_phase, v.phases
 		FROM tickets t JOIN projects p ON p.id = t.project_id JOIN workflow_versions v ON v.id = t.workflow_version_id
+			JOIN phase_attempts a ON a.id = t.phase_attempt_id
 		WHERE t.workflow_status = 'in_progress' AND t.phase_status = 'ready' AND t.phase_attempt_id IS NOT NULL
+			AND (a.retry_at IS NULL OR a.retry_at <= now())
 			AND t.kind = 'issue' AND t.removed_at IS NULL AND t.state <> 'closed'
 			AND p.followed AND p.dispatch_enabled AND NOT p.closed
 		ORDER BY t.priority, t.started_at`)
@@ -662,25 +664,26 @@ func (d *Dispatcher) cleanup(ctx context.Context) (int, error) {
 // Recover handles attempts that were running when the server stopped. A worker's attempt, or a
 // conflict resolver's, goes back in the queue, because its process died with the server. An
 // external call or a merge that may have been in flight is failed instead, because repeating a
-// write whose outcome is unknown is never automatic (design rule R9). Callbacks and polls keep
-// waiting.
+// write whose outcome is unknown is never automatic (design rule R9). The one exception is a
+// command the operator marked safeToRepeat: it waits and runs again (see runCommand). Callbacks
+// and polls keep waiting.
 func Recover(ctx context.Context, pool *pgxpool.Pool, engine *workflow.Engine, maxExits int) (int, error) {
-	rows, err := pool.Query(ctx, `SELECT t.id::text, a.id::text, t.current_phase, v.phases, coalesce(a.signals->>'resolving', '')
+	rows, err := pool.Query(ctx, `SELECT t.id::text, a.id::text, t.current_phase, v.phases, coalesce(a.signals->>'resolving', ''), coalesce(a.signals->>'safeToRepeat', '')
 		FROM phase_attempts a JOIN tickets t ON t.phase_attempt_id = a.id JOIN workflow_versions v ON v.id = t.workflow_version_id
 		WHERE a.status = 'running'`)
 	if err != nil {
 		return 0, err
 	}
 	type item struct {
-		ticket, attempt, resolving string
-		phase                      workflow.Phase
+		ticket, attempt, resolving, safe string
+		phase                            workflow.Phase
 	}
 	var items []item
 	for rows.Next() {
 		var it item
 		var key string
 		var raw []byte
-		if err := rows.Scan(&it.ticket, &it.attempt, &key, &raw, &it.resolving); err != nil {
+		if err := rows.Scan(&it.ticket, &it.attempt, &key, &raw, &it.resolving, &it.safe); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -702,6 +705,10 @@ func Recover(ctx context.Context, pool *pgxpool.Pool, engine *workflow.Engine, m
 			err = engine.Requeue(ctx, it.ticket, it.attempt, why, maxExits)
 		case it.phase.Type == "external" && it.phase.External != nil && it.phase.External.Mode != "call":
 			continue
+		case isCommand(it.phase) && it.safe == "true":
+			// The attempt records that the command was safe when it started. An attempt with no
+			// record is not safe, so this fails closed.
+			_, err = engine.RetryLater(ctx, it.ticket, it.attempt, why, workflow.Failure{Kind: "server_stopped"}, retryWaits)
 		default:
 			err = engine.FailWith(ctx, it.ticket, it.attempt, why+"; its outcome is unknown, so it was not repeated. Check, then retry.",
 				workflow.Failure{Kind: "server_stopped"}, tickets.SourceDispatcher)
