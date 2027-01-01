@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -41,6 +42,30 @@ type Workflow struct {
 
 type Store struct {
 	Pool *pgxpool.Pool
+	// RetryCodes returns a command's retryExitCodes from the operator's settings, or nil when the
+	// command is not set up (then that check is skipped).
+	RetryCodes func(command string) []int
+}
+
+// checkRetryCodes reports a skipTo code that the command also retries on.
+func (s *Store) checkRetryCodes(phases []Phase) []string {
+	if s.RetryCodes == nil {
+		return nil
+	}
+	var problems []string
+	for _, p := range phases {
+		if p.SkipTo == nil || p.Action != "run_command" {
+			continue
+		}
+		for _, r := range s.RetryCodes(p.Command) {
+			for _, c := range p.SkipTo.ExitCodes {
+				if c == r {
+					problems = append(problems, fmt.Sprintf("phase %q: exit code %d is in both skipTo and the retryExitCodes of command %q", p.Key, c, p.Command))
+				}
+			}
+		}
+	}
+	return problems
 }
 
 // Seed adds each built-in template, or a new version of it when its phases changed.
@@ -168,6 +193,7 @@ func (s *Store) Create(ctx context.Context, in Input) (Workflow, error) {
 		problems = append(problems, "a workflow needs at least one phase")
 	} else {
 		problems = append(problems, Validate(*in.Phases)...)
+		problems = append(problems, s.checkRetryCodes(*in.Phases)...)
 	}
 	queue, qp := cleanQueue(in.Queue)
 	problems = append(problems, qp...)
@@ -211,7 +237,7 @@ func (s *Store) Update(ctx context.Context, id string, in Input) (Workflow, erro
 		return cur, ErrBuiltin
 	}
 	if in.Phases != nil {
-		if p := Validate(*in.Phases); len(p) > 0 {
+		if p := append(Validate(*in.Phases), s.checkRetryCodes(*in.Phases)...); len(p) > 0 {
 			return cur, &InvalidError{Problems: p}
 		}
 	}

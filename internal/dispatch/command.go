@@ -100,7 +100,7 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 		return
 	}
 	_ = tickets.Record(bg, d.Pool, c.ticket, "command_run", "", "", tickets.SourceDispatcher, map[string]any{
-		"phase": c.phase.Key, "attemptId": c.attempt, "command": name, "ok": err == nil, "seconds": seconds})
+		"phase": c.phase.Key, "attemptId": c.attempt, "command": name, "ok": err == nil, "seconds": seconds, "exitCode": exitCodeOf(err)})
 	if err == nil {
 		if err := d.Engine.Succeed(bg, c.ticket, c.attempt, map[string]any{"command": name, "seconds": seconds, "output": tail},
 			tickets.SourceDispatcher); err != nil {
@@ -130,6 +130,20 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 	if tail != "" {
 		why += ":\n" + tail
 	}
+	if kind.Kind == "exit" && c.phase.SkipTo.Skips(kind) {
+		if retriable(kind, cfg.RetryExitCodes) {
+			// The setting changed after the workflow was saved. Never skip approval when unsure.
+			d.log().Warn("dispatch: exit code is both a skip and a retry code, so it was not skipped",
+				"ticket", c.ticket, "command", name, "code", kind.Code)
+		} else {
+			err := d.Engine.SkipTo(bg, c.ticket, c.attempt, kind.Code,
+				map[string]any{"command": name, "seconds": seconds, "output": tail}, tickets.SourceDispatcher)
+			if err == nil {
+				return
+			}
+			d.log().Warn("dispatch: could not skip ahead", "ticket", c.ticket, "error", err)
+		}
+	}
 	if safe && retriable(kind, cfg.RetryExitCodes) {
 		retrying, err := d.Engine.RetryLater(bg, c.ticket, c.attempt, why, kind, retryWaits)
 		if err != nil {
@@ -144,6 +158,18 @@ func (d *Dispatcher) runCommand(ctx context.Context, c candidate, ttl time.Durat
 		return
 	}
 	fail(why)
+}
+
+// exitCodeOf is the command's exit code, or -1 when it did not exit on its own.
+func exitCodeOf(err error) int {
+	if err == nil {
+		return 0
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
 }
 
 // retriable reports whether a failure of a safeToRepeat command may run again: the server stopped,

@@ -168,7 +168,12 @@ func Start(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	a.Workers = settings.NewWorkers(a.Pool)
 	a.Prompts = prompts.NewRegistry(a.Pool)
 	prompts.RegisterDefaults(a.Prompts)
-	a.Workflows = &workflow.Store{Pool: a.Pool}
+	a.Workflows = &workflow.Store{Pool: a.Pool, RetryCodes: func(command string) []int {
+		if a.Settings == nil {
+			return nil
+		}
+		return a.Settings.Get().Dispatch.Commands[command].RetryExitCodes
+	}}
 	if err := a.Workflows.Seed(ctx); err != nil {
 		return nil, fmt.Errorf("seed workflow templates: %w", err)
 	}

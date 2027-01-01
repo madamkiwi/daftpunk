@@ -14,6 +14,9 @@
 // A phase may name a phase to jump to when it fails, up to a maximum number of iterations; past
 // that it is failed and waits for the operator. A run_command phase may limit the jump to the exit
 // codes it names; every other failure waits for the operator, and only jumps count toward the limit.
+// A run_command phase may also name exit codes (skipTo) that mean "done, and nothing needs a
+// decision": the phase succeeds and the workflow goes on at a later phase, the ones in between
+// recorded as skipped. Only an operator's command may do this, never an agent phase.
 package workflow
 
 import (
@@ -48,6 +51,8 @@ type Phase struct {
 	Command string `json:"command,omitempty"`
 
 	OnFailure *OnFailure `json:"onFailure,omitempty"`
+	// SkipTo, for run_command, names exit codes that succeed and skip the phases up to Phase.
+	SkipTo *SkipTo `json:"skipTo,omitempty"`
 	// TicketState overrides the state the ticket enters when this phase starts.
 	TicketState string `json:"ticketState,omitempty"`
 }
@@ -76,6 +81,38 @@ type OnFailure struct {
 	// other failure (a timeout, a lost lease, a server stop) waits for the operator, because a
 	// command that writes has an unknown outcome then. Only run_command phases may set it.
 	ExitCodes []int `json:"exitCodes,omitempty"`
+}
+
+// SkipTo names the exit codes of a command that skip ahead, and the later phase to go on at.
+type SkipTo struct {
+	ExitCodes []int  `json:"exitCodes"`
+	Phase     string `json:"phase"`
+}
+
+// Skips reports whether a failure is really a skip: the command exited with one of the codes.
+func (s *SkipTo) Skips(fk Failure) bool {
+	if s == nil || fk.Kind != "exit" {
+		return false
+	}
+	for _, c := range s.ExitCodes {
+		if c == fk.Code {
+			return true
+		}
+	}
+	return false
+}
+
+// Unskippable reports whether a phase can never be skipped: a merge, or a gate on GitHub checks.
+func (p Phase) Unskippable() bool {
+	if p.Type == "action" && p.Action == "merge_pr" {
+		return true
+	}
+	for _, c := range p.Conditions {
+		if p.Type == "gate" && c.Type == "github_checks" {
+			return true
+		}
+	}
+	return false
 }
 
 // Jumps reports whether a failure makes the phase jump back.
@@ -194,6 +231,9 @@ func Validate(phases []Phase) []string {
 				}
 			}
 		}
+		if sk := p.SkipTo; sk != nil {
+			problems = append(problems, validateSkip(phases, p, sk, where)...)
+		}
 		if p.TicketState != "" && (!tickets.ValidState(p.TicketState) || p.TicketState == "closed") {
 			problems = append(problems, where+": ticketState must be an open ticket state")
 		}
@@ -255,4 +295,45 @@ func (p Phase) OnlyHumanApproval() bool {
 		}
 	}
 	return true
+}
+
+func validateSkip(phases []Phase, p Phase, sk *SkipTo, where string) []string {
+	var problems []string
+	if p.Type != "action" || p.Action != "run_command" {
+		problems = append(problems, where+": skipTo is only for a run_command action")
+	}
+	from, to := indexOf(phases, p.Key), indexOf(phases, sk.Phase)
+	switch {
+	case to < 0:
+		problems = append(problems, fmt.Sprintf("%s: skipTo goes to %q, which is not a phase", where, sk.Phase))
+	case to <= from:
+		problems = append(problems, fmt.Sprintf("%s: skipTo must go to a later phase, and %q is not after this one", where, sk.Phase))
+	default:
+		for _, q := range phases[from+1 : to] {
+			if q.Unskippable() {
+				problems = append(problems, fmt.Sprintf("%s: skipTo would skip %q, which is a merge or a GitHub checks gate and can never be skipped", where, q.Key))
+			}
+		}
+	}
+	if len(sk.ExitCodes) == 0 {
+		problems = append(problems, where+": skipTo.exitCodes must not be empty")
+	}
+	seen := map[int]bool{}
+	for _, c := range sk.ExitCodes {
+		switch {
+		case c < 1 || c > 255:
+			problems = append(problems, fmt.Sprintf("%s: skipTo.exitCodes has %d; codes are 1 to 255", where, c))
+		case seen[c]:
+			problems = append(problems, fmt.Sprintf("%s: skipTo.exitCodes lists %d twice", where, c))
+		}
+		seen[c] = true
+		if p.OnFailure != nil {
+			for _, o := range p.OnFailure.ExitCodes {
+				if o == c {
+					problems = append(problems, fmt.Sprintf("%s: exit code %d is in both skipTo and onFailure.exitCodes", where, c))
+				}
+			}
+		}
+	}
+	return problems
 }
