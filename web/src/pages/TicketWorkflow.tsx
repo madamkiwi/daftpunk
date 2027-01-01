@@ -73,6 +73,10 @@ function PhaseRow({ p, i, t, step }: { p: PhaseView; i: number; t: TicketDetail;
         {p.approvalAsked && (p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt && (
           <div className="text-[11.5px] text-amber-100/70">{(p.conditions ?? []).find((c) => c.type === "human_approval")?.prompt}</div>
         )}
+        {p.skipTo && (
+          <div className="text-[11.5px] text-white/40">Exit {p.skipTo.exitCodes.join(", ")} skips to {p.skipTo.phase}.</div>
+        )}
+        {p.skipReason && <div className="text-[11.5px] text-white/55">{p.skipReason}</div>}
         {p.error && <div className="whitespace-pre-wrap text-[11.5px] text-red-300/90">{p.error}</div>}
         {p.output && (
           <details open={p.status === "succeeded"} className="text-[11.5px] text-white/65">
@@ -272,6 +276,7 @@ const eventText: Record<string, string> = {
   phase_running: "phase claimed by a worker",
   phase_succeeded: "phase succeeded",
   phase_failed: "phase failed",
+  phase_skipped: "phase skipped (not approved)",
   phase_jump: "went back after a failure",
   phase_retried: "phase retried",
   phase_approved: "approved",
@@ -328,6 +333,9 @@ export function History({ id, updatedAt }: { id: string; updatedAt: string }) {
               </span>
             )}
             {typeof e.detail.phase === "string" && <span className="font-mono text-[11px] text-white/45">{e.detail.phase}</span>}
+            {e.kind === "phase_skipped" && typeof e.detail.command === "string" && (
+              <span className="font-mono text-[11px] text-white/45">{e.detail.command} exit {String(e.detail.exitCode)}</span>
+            )}
             {typeof e.detail.reason === "string" && <span className="text-white/40">{e.detail.reason}</span>}
             {e.kind === "worktree_setup" && (
               <span className={e.detail.ok ? "text-white/55" : "text-red-300/80"}>

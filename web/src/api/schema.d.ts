@@ -1484,11 +1484,17 @@ export interface components {
                 /** @description Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator. */
                 exitCodes?: number[];
             };
+            /** @description For run_command only. When the command exits with one of these codes the phase succeeds and the workflow goes on at a later phase; the phases in between are recorded as skipped. */
+            skipTo?: {
+                exitCodes: number[];
+                /** @description The key of a later phase. */
+                phase: string;
+            };
             ticketState?: components["schemas"]["TicketState"];
         };
         PhaseView: components["schemas"]["Phase"] & {
             /** @enum {string} */
-            status: "pending" | "ready" | "running" | "blocked" | "failed" | "succeeded" | "cancelled";
+            status: "pending" | "ready" | "running" | "blocked" | "failed" | "succeeded" | "cancelled" | "skipped";
             attempts: number;
             attemptId: string | null;
             error: string;
@@ -1498,6 +1504,8 @@ export interface components {
             approvalAsked: boolean;
             /** @description What a finished run_command phase printed. */
             output: string;
+            /** @description Why a skipped phase was skipped. */
+            skipReason: string;
         };
         TicketWorkflow: {
             workflowId: string;

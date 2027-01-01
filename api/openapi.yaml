@@ -1382,14 +1382,23 @@ components:
               type: array
               description: Jump only when the command exited with one of these codes (run_command only). Any other failure waits for the operator.
               items: { type: integer, minimum: 1, maximum: 255 }
+        skipTo:
+          type: object
+          description: For run_command only. When the command exits with one of these codes the phase succeeds and the workflow goes on at a later phase; the phases in between are recorded as skipped.
+          required: [exitCodes, phase]
+          properties:
+            exitCodes:
+              type: array
+              items: { type: integer, minimum: 1, maximum: 255 }
+            phase: { type: string, description: The key of a later phase. }
         ticketState: { $ref: "#/components/schemas/TicketState" }
     PhaseView:
       allOf:
         - $ref: "#/components/schemas/Phase"
         - type: object
-          required: [status, attempts, attemptId, error, approvedAt, current, approvalAsked, output]
+          required: [status, attempts, attemptId, error, approvedAt, current, approvalAsked, output, skipReason]
           properties:
-            status: { type: string, enum: [pending, ready, running, blocked, failed, succeeded, cancelled] }
+            status: { type: string, enum: [pending, ready, running, blocked, failed, succeeded, cancelled, skipped] }
             attempts: { type: integer }
             attemptId: { type: string, nullable: true }
             error: { type: string }
@@ -1397,6 +1406,7 @@ components:
             current: { type: boolean }
             approvalAsked: { type: boolean }
             output: { type: string, description: What a finished run_command phase printed. }
+            skipReason: { type: string, description: Why a skipped phase was skipped. }
     TicketWorkflow:
       type: object
       nullable: true

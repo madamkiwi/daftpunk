@@ -22,6 +22,8 @@ type PhaseView struct {
 	ApprovalAsked bool       `json:"approvalAsked"`
 	// Output is what a finished run_command phase printed, for the operator to read before approving.
 	Output string `json:"output"`
+	// SkipReason says why a skipped phase was skipped.
+	SkipReason string `json:"skipReason"`
 }
 
 // TicketWorkflow is the workflow pinned to a ticket and where the ticket is in it.
@@ -52,12 +54,12 @@ func (s *Store) ForTicket(ctx context.Context, ticketID string) (*TicketWorkflow
 		return nil, err
 	}
 	type latest struct {
-		id, status, errMsg, output string
-		approved                   *time.Time
-		count                      int
+		id, status, errMsg, output, reason string
+		approved                           *time.Time
+		count                              int
 	}
 	byKey := map[string]latest{}
-	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (phase_key) phase_key, id::text, status, error, coalesce(output->>'output', ''), approved_at,
+	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (phase_key) phase_key, id::text, status, error, coalesce(output->>'output', ''), coalesce(output->>'reason', ''), approved_at,
 			count(*) OVER (PARTITION BY phase_key)
 		FROM phase_attempts WHERE ticket_id::text = $1 AND run = $2 ORDER BY phase_key, attempt DESC`, ticketID, run)
 	if err != nil {
@@ -66,7 +68,7 @@ func (s *Store) ForTicket(ctx context.Context, ticketID string) (*TicketWorkflow
 	for rows.Next() {
 		var k string
 		var l latest
-		if err := rows.Scan(&k, &l.id, &l.status, &l.errMsg, &l.output, &l.approved, &l.count); err != nil {
+		if err := rows.Scan(&k, &l.id, &l.status, &l.errMsg, &l.output, &l.reason, &l.approved, &l.count); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -83,6 +85,9 @@ func (s *Store) ForTicket(ctx context.Context, ticketID string) (*TicketWorkflow
 			v.Status, v.Attempts, v.AttemptID, v.Error, v.ApprovedAt = l.status, l.count, &id, l.errMsg, l.approved
 			if p.Action == "run_command" {
 				v.Output = l.output
+			}
+			if l.status == "skipped" {
+				v.SkipReason = l.reason
 			}
 			v.Current = currentAttempt != nil && *currentAttempt == l.id
 		}

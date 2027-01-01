@@ -479,3 +479,67 @@ func TestExitCodesAreValidated(t *testing.T) {
 		t.Fatal("exitCodes on an agent phase is refused")
 	}
 }
+
+func TestSkipToSkipsTheGateWithoutApproving(t *testing.T) {
+	en := setup(t)
+	ctx := context.Background()
+	name := "Refresh"
+	phases := []workflow.Phase{
+		{Key: "check", Name: "Check", Type: "action", Action: "run_command", Command: "chk",
+			SkipTo: &workflow.SkipTo{ExitCodes: []int{10}, Phase: "finish"}},
+		{Key: "ok", Name: "Approve", Type: "gate", Conditions: []workflow.Condition{{Type: "human_approval", Prompt: "Look"}}},
+		{Key: "finish", Name: "Finish", Type: "action", Action: "run_command", Command: "fin"},
+	}
+	w, err := en.app.Workflows.Create(ctx, workflow.Input{Name: &name, Phases: &phases})
+	must(t, err)
+	id := en.ticket(1, "issue")
+	must(t, en.e.Attach(ctx, id, w.ID, tickets.SourceOperator))
+	must(t, en.e.Start(ctx, id, tickets.SourceOperator))
+	a := en.state(id).Attempt
+	must(t, en.e.Begin(ctx, id, a, tickets.SourceDispatcher))
+	refused(t, en.e.SkipTo(ctx, id, a, 11, nil, tickets.SourceDispatcher), "does not skip")
+	must(t, en.e.SkipTo(ctx, id, a, 10, nil, tickets.SourceDispatcher))
+	if s := en.state(id); s.Phase != "finish" {
+		t.Fatalf("goes on at the named phase: %+v", s)
+	}
+	tw, err := en.app.Workflows.ForTicket(ctx, id)
+	must(t, err)
+	if v := tw.Phases[1]; v.Status != "skipped" || v.ApprovedAt != nil || !strings.Contains(v.SkipReason, "Check exited with code 10") {
+		t.Fatalf("the gate shows as skipped: %+v", v)
+	}
+	var n int
+	must(t, en.app.Pool.QueryRow(ctx, `SELECT count(*) FROM ticket_events WHERE ticket_id::text = $1 AND kind = 'phase_skipped'`, id).Scan(&n))
+	if n != 1 {
+		t.Fatalf("one phase_skipped event, got %d", n)
+	}
+}
+
+func TestSkipToIsValidated(t *testing.T) {
+	cmd := func(key string, sk *workflow.SkipTo, of *workflow.OnFailure) workflow.Phase {
+		return workflow.Phase{Key: key, Name: key, Type: "action", Action: "run_command", Command: "x", SkipTo: sk, OnFailure: of}
+	}
+	gate := workflow.Phase{Key: "g", Name: "G", Type: "gate", Conditions: []workflow.Condition{{Type: "human_approval"}}}
+	merge := workflow.Phase{Key: "m", Name: "M", Type: "action", Action: "merge_pr"}
+	checks := workflow.Phase{Key: "c", Name: "C", Type: "gate", Conditions: []workflow.Condition{{Type: "github_checks"}}}
+	last := cmd("z", nil, nil)
+	good := &workflow.SkipTo{ExitCodes: []int{10}, Phase: "z"}
+	if p := workflow.Validate([]workflow.Phase{cmd("a", good, nil), gate, last}); len(p) != 0 {
+		t.Fatalf("valid: %v", p)
+	}
+	bad := map[string][]workflow.Phase{
+		"unknown":   {cmd("a", &workflow.SkipTo{ExitCodes: []int{10}, Phase: "nope"}, nil), last},
+		"backward":  {last, cmd("a", &workflow.SkipTo{ExitCodes: []int{10}, Phase: "z"}, nil)},
+		"zero":      {cmd("a", &workflow.SkipTo{ExitCodes: []int{0}, Phase: "z"}, nil), last},
+		"high":      {cmd("a", &workflow.SkipTo{ExitCodes: []int{256}, Phase: "z"}, nil), last},
+		"empty":     {cmd("a", &workflow.SkipTo{Phase: "z"}, nil), last},
+		"onFailure": {cmd("a", good, &workflow.OnFailure{JumpTo: "a", MaxIterations: 1, ExitCodes: []int{10}}), last},
+		"merge":     {cmd("a", good, nil), merge, last},
+		"checks":    {cmd("a", good, nil), checks, last},
+		"agent":     {{Key: "a", Name: "A", Type: "agent", TaskType: "generic", SkipTo: good}, last},
+	}
+	for name, ps := range bad {
+		if p := workflow.Validate(ps); len(p) == 0 {
+			t.Errorf("%s is refused", name)
+		}
+	}
+}

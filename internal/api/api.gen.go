@@ -319,6 +319,7 @@ const (
 	PhaseViewStatusPending   PhaseViewStatus = "pending"
 	PhaseViewStatusReady     PhaseViewStatus = "ready"
 	PhaseViewStatusRunning   PhaseViewStatus = "running"
+	PhaseViewStatusSkipped   PhaseViewStatus = "skipped"
 	PhaseViewStatusSucceeded PhaseViewStatus = "succeeded"
 )
 
@@ -336,6 +337,8 @@ func (e PhaseViewStatus) Valid() bool {
 	case PhaseViewStatusReady:
 		return true
 	case PhaseViewStatusRunning:
+		return true
+	case PhaseViewStatusSkipped:
 		return true
 	case PhaseViewStatusSucceeded:
 		return true
@@ -1504,6 +1507,14 @@ type Phase struct {
 		JumpTo        string `json:"jumpTo"`
 		MaxIterations int    `json:"maxIterations"`
 	} `json:"onFailure,omitempty"`
+
+	// SkipTo For run_command only. When the command exits with one of these codes the phase succeeds and the workflow goes on at a later phase; the phases in between are recorded as skipped.
+	SkipTo *struct {
+		ExitCodes []int `json:"exitCodes"`
+
+		// Phase The key of a later phase.
+		Phase string `json:"phase"`
+	} `json:"skipTo,omitempty"`
 	TaskType    *PhaseTaskType `json:"taskType,omitempty"`
 	TicketState *TicketState   `json:"ticketState,omitempty"`
 	Type        PhaseType      `json:"type"`
@@ -1563,7 +1574,18 @@ type PhaseView struct {
 	} `json:"onFailure,omitempty"`
 
 	// Output What a finished run_command phase printed.
-	Output      string             `json:"output"`
+	Output string `json:"output"`
+
+	// SkipReason Why a skipped phase was skipped.
+	SkipReason string `json:"skipReason"`
+
+	// SkipTo For run_command only. When the command exits with one of these codes the phase succeeds and the workflow goes on at a later phase; the phases in between are recorded as skipped.
+	SkipTo *struct {
+		ExitCodes []int `json:"exitCodes"`
+
+		// Phase The key of a later phase.
+		Phase string `json:"phase"`
+	} `json:"skipTo,omitempty"`
 	Status      PhaseViewStatus    `json:"status"`
 	TaskType    *PhaseViewTaskType `json:"taskType,omitempty"`
 	TicketState *TicketState       `json:"ticketState,omitempty"`

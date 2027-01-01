@@ -215,6 +215,15 @@ curl -X POST localhost:8090/api/v1/workflows -H 'Content-Type: application/json'
   wait survives a restart, and closing the ticket cancels it. Only when it gives up does daftpunk
   comment on the issue (if issue comments are on). The setting lives with the command, so neither
   an issue nor a worker can change it.
+- A `run_command` phase may name exit codes that mean "done, and nothing needs a decision":
+  `"skipTo": {"exitCodes": [10], "phase": "finish"}`. On one of those codes the phase succeeds and
+  the workflow goes on at `phase`, a later phase of the same workflow. The phases in between, such
+  as an approval gate, are recorded as **skipped** (not approved), with the command and exit code,
+  in the history and on the ticket's page. Exit 0 and every other code behave as before, and a
+  jump back to the gate asks for approval again. Only a `run_command` phase can skip, because its
+  command is in your settings, not in the worktree. A merge, or a gate on GitHub checks, can never
+  be skipped. A workflow is refused when saved if `phase` is not later, a code is outside 1 to 255,
+  or a code is also in `onFailure.exitCodes` or the command's `retryExitCodes`.
 - With **Close issues when a workflow finishes** on (settings page, off by default), a workflow that
   finishes without a pull request gets a comment on its issue with what its last command printed, and
   the issue is closed. In a public repository, anyone can read that comment. A workflow that writes

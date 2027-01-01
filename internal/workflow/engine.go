@@ -509,6 +509,14 @@ func (e *Engine) Succeed(ctx context.Context, ticketID, attemptID string, output
 }
 
 func (e *Engine) succeed(ctx context.Context, tx pgx.Tx, t ticketRow, phases []Phase, p Phase, attemptID string, output map[string]any, source string) error {
+	if err := e.finishAttempt(ctx, tx, t, p, attemptID, output, source); err != nil {
+		return err
+	}
+	return e.advance(ctx, tx, t, phases, p.Key, source)
+}
+
+// finishAttempt marks the attempt succeeded and records its output, without moving on.
+func (e *Engine) finishAttempt(ctx context.Context, tx pgx.Tx, t ticketRow, p Phase, attemptID string, output map[string]any, source string) error {
 	if output == nil {
 		output = map[string]any{}
 	}
@@ -523,10 +531,60 @@ func (e *Engine) succeed(ctx context.Context, tx pgx.Tx, t ticketRow, phases []P
 			return err
 		}
 	}
-	if err := tickets.Record(ctx, tx, t.id, "phase_succeeded", "", "", source, map[string]any{"phase": p.Key, "attemptId": attemptID}); err != nil {
-		return err
-	}
-	return e.advance(ctx, tx, t, phases, p.Key, source)
+	return tickets.Record(ctx, tx, t.id, "phase_succeeded", "", "", source, map[string]any{"phase": p.Key, "attemptId": attemptID})
+}
+
+// SkipTo finishes a run_command attempt whose exit code its skipTo names, records the phases in
+// between as skipped, and enters the target phase. It never approves a gate. It is refused when
+// the pinned phase does not list the code or a merge or GitHub checks phase lies in between; the
+// caller then fails the phase as for any other exit code.
+func (e *Engine) SkipTo(ctx context.Context, ticketID, attemptID string, code int, output map[string]any, source string) error {
+	return e.inTx(ctx, func(tx pgx.Tx) error {
+		t, phases, p, a, done, err := current(ctx, tx, ticketID, attemptID, "succeeded")
+		if err != nil || done {
+			return err
+		}
+		if a.status != "ready" && a.status != "running" {
+			return refuse("phase %q is %s", p.Key, a.status)
+		}
+		if p.Type != "action" || p.Action != "run_command" || !p.SkipTo.Skips(Failure{Kind: "exit", Code: code}) {
+			return refuse("phase %q does not skip on exit code %d", p.Key, code)
+		}
+		from, to := indexOf(phases, p.Key), indexOf(phases, p.SkipTo.Phase)
+		if to <= from {
+			return refuse("phase %q skips to %q, which is not a later phase", p.Key, p.SkipTo.Phase)
+		}
+		for _, q := range phases[from+1 : to] {
+			if q.Unskippable() {
+				return refuse("phase %q cannot be skipped", q.Key)
+			}
+		}
+		if output == nil {
+			output = map[string]any{}
+		}
+		output["exitCode"], output["skippedTo"] = code, p.SkipTo.Phase
+		if err := e.finishAttempt(ctx, tx, t, p, attemptID, output, source); err != nil {
+			return err
+		}
+		for _, q := range phases[from+1 : to] {
+			reason := fmt.Sprintf("%s exited with code %d, so %s was skipped", p.Name, code, q.Name)
+			var attempt int
+			if err := tx.QueryRow(ctx, `SELECT coalesce(max(attempt), 0) + 1 FROM phase_attempts
+				WHERE ticket_id::text = $1 AND run = $2 AND phase_key = $3`, t.id, t.run, q.Key).Scan(&attempt); err != nil {
+				return err
+			}
+			b, _ := json.Marshal(map[string]any{"by": p.Key, "command": p.Command, "exitCode": code, "reason": reason})
+			if _, err := tx.Exec(ctx, `INSERT INTO phase_attempts (ticket_id, run, phase_key, attempt, status, output, finished_at)
+				VALUES ($1::uuid, $2, $3, $4, 'skipped', $5, now())`, t.id, t.run, q.Key, attempt, b); err != nil {
+				return err
+			}
+			if err := tickets.Record(ctx, tx, t.id, "phase_skipped", "", "", source, map[string]any{
+				"phase": q.Key, "by": p.Key, "command": p.Command, "exitCode": code, "to": p.SkipTo.Phase, "reason": reason}); err != nil {
+				return err
+			}
+		}
+		return e.enter(ctx, tx, t, phases[to], source)
+	})
 }
 
 // Fail fails the current attempt. If the phase names a phase to jump to and has failed no more

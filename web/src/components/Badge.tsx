@@ -31,6 +31,7 @@ const meaningOf: Record<string, Meaning> = {
   needs_attention: "attention",
   unknown: "attention",
   draft: "neutral",
+  skipped: "neutral",
   planning: "progress",
   awaiting_input: "attention",
   executing: "progress",
