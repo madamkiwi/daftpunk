@@ -138,8 +138,9 @@ curl -X PATCH localhost:8090/api/v1/workflows/WORKFLOW_ID -H 'Content-Type: appl
 ```
 
 Tickets whose workflows name the same queue run one at a time within a project, across workflows.
-Names match without regard to case. The lowest issue number goes first, and the others stay
-attached and start by themselves when their turn comes. A ticket holds its queue from its start
+Names match without regard to case. The highest priority goes first, then the lowest issue
+number, and the others stay attached and start by themselves
+when their turn comes. A ticket holds its queue from its start
 until it is closed, including while it waits for an approval or an answer, and after a failure.
 If daftpunk is to close its issue on GitHub, the queue frees only once GitHub has closed it.
 An archived ticket, or one removed from the project, holds nothing. Starting one by hand while the

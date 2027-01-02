@@ -172,3 +172,22 @@ func TestOperatorAttachClearsTheRuleMark(t *testing.T) {
 		t.Fatalf("the operator's workflow, not started: %+v", s)
 	}
 }
+
+func TestLabelRuleStartsTheLowestIssueNumberOfAQueueFirst(t *testing.T) {
+	en := setup(t)
+	wf := en.labelRule("daftpunk:implement", "Fast Track")
+	en.exec(`UPDATE workflows SET queue = 'database' WHERE id::text = $1`, wf)
+	en.worker(nil, nil)
+
+	// A sync stored the newer issue first.
+	newer := en.issue(2, "daftpunk:implement")
+	older := en.issue(1, "daftpunk:implement")
+	en.exec(`UPDATE tickets SET created_at = now() - interval '1 minute' WHERE id::text = $1`, newer)
+
+	if pass := en.dispatch(); pass.RuleStarted != 1 {
+		t.Fatalf("the queue lets one ticket start: %+v", pass)
+	}
+	if a, b := en.wf(older), en.wf(newer); a.Status != "in_progress" || b.Status != "attached" {
+		t.Fatalf("issue 1 starts and issue 2 waits: %+v, %+v", a, b)
+	}
+}
