@@ -66,11 +66,13 @@ func (d *Dispatcher) applyLabelRules(ctx context.Context) (int, error) {
 		}
 	}
 
-	// Start every rule-attached ticket still waiting, including ones a dependency held back before.
+	// Start every rule-attached ticket still waiting, including ones a dependency or a queue held back
+	// before. The lowest issue number goes first: created_at is when a sync first saw the issue, and one
+	// sync can store a newer issue before an older one.
 	rows, err = d.Pool.Query(ctx, `SELECT t.id::text FROM tickets t JOIN projects p ON p.id = t.project_id
 		WHERE t.attached_by_label <> '' AND t.workflow_status = 'attached' AND t.state <> 'closed'
 			AND t.removed_at IS NULL AND p.followed AND p.dispatch_enabled AND NOT p.closed
-		ORDER BY t.priority, t.created_at`)
+		ORDER BY t.priority, t.issue_number, t.created_at`)
 	if err != nil {
 		return 0, err
 	}
